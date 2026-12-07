@@ -7,9 +7,9 @@
     "start": "expo start --dev-client",
     "android": "expo start --android --dev-client",
     "prebuild:android": "expo prebuild --platform android --clean",
-    "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit",
-    "test": "vitest run",
+    "typecheck": "node ../../node_modules/typescript/bin/tsc --noEmit",
+    "lint": "node ../../node_modules/typescript/bin/tsc --noEmit",
+    "test": "node ../../node_modules/vitest/vitest.mjs run",
     "check": "expo-doctor"
   },
   "dependencies": {

@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": { "@hushh/contracts": ["../contracts/src/index.ts"] }
+  },
+  "include": ["src/**/*"]
+}

@@ -289,7 +289,8 @@ export function reduceCall(ctx: CallContext, event: CallEvent, now = Date.now())
       if (ctx.state === 'ending') {
         return finish(ctx, step, at, event.reason ?? ctx.endReason ?? 'normal');
       }
-      if (isTerminal(ctx.state)) return reject('already_terminal');
+      // Nothing to end when no call has ever been started (or it already ended).
+      if (ctx.state === 'idle' || isTerminal(ctx.state)) return reject('no_active_call');
       if (!canTransition(ctx.state, 'ending')) return reject('invalid_transition');
       return endStep(ctx, step, 'ending', event.reason ?? 'normal', at, null);
     }

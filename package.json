@@ -12,13 +12,14 @@
     "dev:api": "pnpm --filter @hushh/api dev",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "turbo run test && node ./node_modules/vitest/vitest.mjs run --config tests/vitest.config.ts",
     "build": "turbo run build",
     "db:generate": "pnpm --filter @hushh/database generate",
     "db:migrate": "pnpm --filter @hushh/database migrate",
     "db:studio": "pnpm --filter @hushh/database studio",
     "prebuild:android": "pnpm --filter @hushh/mobile prebuild:android",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test:security": "node ./node_modules/vitest/vitest.mjs run --config tests/vitest.config.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

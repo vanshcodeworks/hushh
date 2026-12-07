@@ -21,7 +21,7 @@ export function isEnabled(flag: FeatureFlag): boolean {
 }
 
 export function stateOf(flag: FeatureFlag): RolloutState {
-  return getFlags()[flag];
+  return getFlags()[flag] ?? 'disabled';
 }
 
 export function setLocalFlags(next: Partial<FeatureFlags>): void {
@@ -33,7 +33,12 @@ export function applyRemoteFlags(remote: Partial<FeatureFlags>): void {
   const merged: Partial<FeatureFlags> = {};
   for (const [key, value] of Object.entries(remote) as [FeatureFlag, RolloutState][]) {
     if (value === undefined) continue;
-    merged[key] = rank[value] < rank[getFlags()[key]] ? value : getFlags()[key];
+    const current = getFlags()[key];
+    if (current === undefined) {
+      merged[key] = value;
+      continue;
+    }
+    merged[key] = rank[value] < rank[current] ? value : current;
   }
   overrides = { ...overrides, ...merged };
 }

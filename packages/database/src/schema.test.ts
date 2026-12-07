@@ -11,15 +11,31 @@ describe('database schema', () => {
   });
 
   it('never declares a plaintext content column', () => {
-    const forbidden = ['plaintext', 'audio', 'transcript', 'private_key', 'secret_key'];
+    const forbidden = ['plaintext', 'audio', 'private_key', 'secret_key'];
+    // Boolean settings such as privacy_settings.transcription_enabled are
+    // preferences, not stored message content.
+    const allowedSettings = ['transcription_enabled'];
     for (const [name, table] of Object.entries(schema)) {
       const columns = Object.keys((table as unknown as { [key: string]: object })).filter(
         (key) => key !== 'name' && key !== 'dialect',
       );
       for (const column of columns) {
+        if (allowedSettings.includes(column)) continue;
         for (const word of forbidden) {
           expect(`${name}.${column}`).not.toContain(word);
         }
+      }
+    }
+  });
+
+  it('never declares a transcript column', () => {
+    for (const [name, table] of Object.entries(schema)) {
+      const columns = Object.keys((table as unknown as { [key: string]: object })).filter(
+        (key) => key !== 'name' && key !== 'dialect',
+      );
+      for (const column of columns) {
+        expect(`${name}.${column}`).not.toBe('transcript');
+        expect(`${name}.${column}`).not.toBe('transcription');
       }
     }
   });

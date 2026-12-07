@@ -79,7 +79,8 @@ export const CALL_TRANSITIONS: Record<CallState, readonly CallState[]> = {
   'incoming:ringing': ['connecting', 'ending', 'ended'],
   connecting: ['connected', 'reconnecting', 'ending', 'ended'],
   connected: ['reconnecting', 'ending', 'ended'],
-  reconnecting: ['connected', 'ending', 'ended'],
+  // Repeated network loss must be tolerated (idempotent) rather than dropped.
+  reconnecting: ['connected', 'reconnecting', 'ending', 'ended'],
   ending: ['ended'],
   ended: ['idle'],
 };
