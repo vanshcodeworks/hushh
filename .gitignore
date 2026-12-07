@@ -16,3 +16,6 @@ ios/
 .DS_Store
 *.log
 .turbo/
+
+.expo-export/
+apps/mobile/.expo-export/

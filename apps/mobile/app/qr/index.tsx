@@ -94,7 +94,11 @@ export default function QrRoute(): React.ReactElement {
   const theme = useTheme();
   const router = useRouter();
   const me = useResource(['me'], getMe);
-  const [notice, setNotice] = useState<string | null>(null);
+
+  const cryptoReady = isCryptoAvailable();
+  const notice = cryptoReady
+    ? ''
+    : 'Your identity keys are unavailable in this build, so the QR below still carries your stored identity fingerprint.';
 
   const payload: QrInvitePayload | null = useMemo(() => {
     const user = me.data;
@@ -122,14 +126,7 @@ export default function QrRoute(): React.ReactElement {
         invite
       </Text>
 
-      <NoticeBanner
-        text={
-          notice ??
-          (isCryptoAvailable()
-            ? ''
-            : 'Your identity keys are unavailable in this build, so the QR below still carries your stored identity fingerprint.')
-        }
-      />
+      <NoticeBanner text={notice} />
 
       {me.loading ? <LoadingBlock rows={2} /> : null}
       {!me.loading && me.offline ? (
