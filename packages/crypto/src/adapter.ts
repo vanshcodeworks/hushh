@@ -2,12 +2,18 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { sha1 } from '@noble/hashes/sha1.js';
-import type { CryptoAdapter, DeviceBundle, EncryptedEnvelope, TrustQrPayload } from '@hushh/contracts';
+import type {
+  CryptoAdapter,
+  DeviceBundle,
+  EncryptedEnvelope,
+  TrustQrPayload,
+} from '@hushh/contracts';
 import { concat, fromBase64, toBase64, utf8 } from './base64';
 import { decryptVoice, encryptVoice } from './envelope';
 import { createIdentity, destroyIdentity, getPublicBundle } from './identity';
 import { fingerprintOf } from './identity';
 import type { KeyStore } from './keystore';
+import { MemoryKeyStore } from './keystore';
 
 /**
  * Crypto adapter implementing the application-level envelope described in
@@ -49,20 +55,6 @@ export class HushhCryptoAdapter implements CryptoAdapter {
     });
   }
 
-  static async decryptVoice(
-    envelope: EncryptedEnvelope,
-    sender: DeviceBundle,
-    recipientDeviceId: string,
-    recipientIdentityPrivateKey: Uint8Array,
-  ): Promise<Uint8Array> {
-    return decryptVoice({
-      envelope,
-      recipientIdentityPrivateKey,
-      recipientDeviceId,
-      senderFingerprint: sender.fingerprint,
-    });
-  }
-
   async decryptVoice(envelope: EncryptedEnvelope, sender: DeviceBundle): Promise<Uint8Array> {
     const local = await this.localBundle();
     const material = await this.store.load(local.deviceId);
@@ -95,6 +87,10 @@ export class HushhCryptoAdapter implements CryptoAdapter {
   async trustPeer(bundle: DeviceBundle): Promise<void> {
     if (!bundle.signingPublicKey) throw new Error('peer bundle missing signing key');
     await this.peers.set(bundle.deviceId, bundle);
+  }
+
+  async forgetPeer(deviceId: string): Promise<void> {
+    await this.peers.remove(deviceId);
   }
 
   safetyNumber(localFingerprint: string, remoteFingerprint: string): string {
@@ -174,4 +170,18 @@ export function fingerprintMatches(bundle: DeviceBundle, expected: string): bool
 
 export function callHandshakePayload(callId: string, localDeviceId: string, peerDeviceId: string, at: number): Uint8Array {
   return utf8(JSON.stringify({ callId, localDeviceId, peerDeviceId, at }));
+}
+
+/**
+ * Factory used by the mobile app. The caller supplies a KeyStore whose backing
+ * is platform secure storage; see docs/security/KEY_MANAGEMENT.md for the
+ * storage contract and the native Keystore hardening path.
+ */
+export function createCryptoAdapter(store: KeyStore, peers?: PeerRegistry): CryptoAdapter {
+  return new HushhCryptoAdapter(store, peers);
+}
+
+/** Test/single-process default: in-memory keys, never persisted. */
+export function createEphemeralCryptoAdapter(peers?: PeerRegistry): CryptoAdapter {
+  return new HushhCryptoAdapter(new MemoryKeyStore(), peers);
 }

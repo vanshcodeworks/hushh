@@ -14,6 +14,10 @@ export interface CryptoAdapter {
   currentDeviceId(): Promise<string>;
   /** Public bundle for the local device (identity + signing + prekey material). */
   localBundle(): Promise<DeviceBundle>;
+  /** Record a verified peer device so call handshakes can be authenticated. */
+  trustPeer(bundle: DeviceBundle): Promise<void>;
+  /** Forget a peer device, e.g. after revocation. */
+  forgetPeer(deviceId: string): Promise<void>;
   /** Encrypt voice bytes for a set of recipient device bundles. */
   encryptVoice(plaintext: Uint8Array, recipients: DeviceBundle[]): Promise<EncryptedEnvelope>;
   /** Decrypt an envelope whose wrapped key is addressed to the local device. */

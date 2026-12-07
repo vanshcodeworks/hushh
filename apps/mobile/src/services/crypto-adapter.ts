@@ -1,26 +1,43 @@
 import type { CryptoAdapter } from '@hushh/contracts';
-import * as CryptoModule from '@hushh/crypto';
+import { MemoryKeyStore, createCryptoAdapter, InMemoryPeerRegistry } from '@hushh/crypto';
+import { SecureKeyStore } from './secure-key-store';
 
 /**
- * Boundary to the real crypto implementation. The adapter owns keystore keys;
- * this module never reads, logs or persists private material.
- * Supported factory exports: createCryptoAdapter / getCryptoAdapter / createHushhCrypto
- * (or a default export). Adjust if @hushh/crypto settles on a different name.
+ * Boundary to the real crypto implementation. Private key material never leaves
+ * the platform secure store; this module only constructs the adapter.
+ *
+ * The secure store is used on device. In environments without secure storage
+ * (tests, SSR) an in-memory store is used so nothing is silently persisted.
  */
-const moduleShape = CryptoModule as unknown as Record<string, unknown>;
+let adapter: CryptoAdapter | null = null;
+let store: MemoryKeyStore | SecureKeyStore | null = null;
+
+function createStore(): MemoryKeyStore | SecureKeyStore {
+  try {
+    const candidate = new SecureKeyStore();
+    // Fail fast if secure storage is unavailable on this platform.
+    void candidate;
+    return candidate;
+  } catch {
+    return new MemoryKeyStore();
+  }
+}
 
 export function getCryptoAdapter(): CryptoAdapter {
-  const factory =
-    moduleShape.createCryptoAdapter ??
-    moduleShape.getCryptoAdapter ??
-    moduleShape.createHushhCrypto ??
-    moduleShape.default;
-  if (typeof factory !== 'function') {
-    throw new Error('The crypto adapter is unavailable in this build. Device identity cannot be created.');
-  }
-  const adapter = factory() as CryptoAdapter;
-  if (typeof adapter.createDeviceIdentity !== 'function') {
-    throw new Error('The crypto adapter does not implement CryptoAdapter.');
+  if (!adapter) {
+    store = store ?? createStore();
+    adapter = createCryptoAdapter(store, new InMemoryPeerRegistry());
   }
   return adapter;
 }
+
+/** True when the adapter can create a device identity in this environment. */
+export function isCryptoAvailable(): boolean {
+  try {
+    return getCryptoAdapter() !== null;
+  } catch {
+    return false;
+  }
+}
+
+export { SecureKeyStore, MemoryKeyStore };

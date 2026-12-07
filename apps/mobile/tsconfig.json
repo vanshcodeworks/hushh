@@ -20,6 +20,14 @@
     },
     "types": ["react-native-webrtc"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "app.config.ts", "widgets/**/*.tsx", "plugins/**/*.js"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "app.config.ts",
+    "widgets/**/*.tsx",
+    "plugins/**/*.js"
+  ],
   "exclude": ["node_modules", "e2e", "android", "ios"]
 }
