@@ -23,7 +23,7 @@ of sync with `render.yaml`.
 |---|---|---|---|
 | Web service | `hushh-api` | `web`, `runtime: node`, plan `free` | Builds the monorepo with the pinned pnpm; runs `node apps/api/dist/app.js`. Health check `GET /health`. |
 | Postgres | `hushh-postgres` | Render Postgres, plan `free`, PG 18 | Internal connections only (`ipAllowList: []`). Free Postgres is deleted ~30 days after creation. |
-| Key Value (Redis) | `hushh-cache` | `keyvalue`, plan `free`, 25 MB | Optional rate-limit/presence placeholder. The API does not connect to it yet (`REDIS_URL`/`KV_URL` is not read by `apps/api/src/env.ts`). |
+| Key Value (Redis) | `hushh-cache` | `keyvalue`, plan `free`, 25 MB | Optional rate-limit/presence placeholder. The API does not connect to it yet (`REDIS_HOST` / `REDIS_PORT` are not read by `apps/api/src/env.ts`; `@fastify/rate-limit` is in-memory per instance). |
 | Environment group | `hushh-secrets` | env group | Holds `R2_*`, `FCM_SERVICE_ACCOUNT`, `TURN_*`. Values are entered in the Dashboard or set with `render envvars set`; nothing is stored in Git. |
 
 ## Apply order (do all of these in the runbook's order)

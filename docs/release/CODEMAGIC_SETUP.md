@@ -40,9 +40,10 @@ Both workflows, in order (steps are shared anchors in `codemagic.yaml`):
    `android/local.properties` and fails if `android/gradlew` was not produced.
 8. **Gradle** — `./gradlew assembleDebug` (debug) or `./gradlew assembleRelease` (release).
 
-Build machine: `instance_type: linux_x2`. That instance type **requires billing to be
-enabled** on the Codemagic account. `linux_x1` would also work for debug builds and would
-cost less — change the value in `codemagic.yaml` if you prefer it.
+Build machine: `instance_type: linux_x2`. Per the Codemagic build-machine table, the
+available Linux instance types are `linux_x2` and `linux_x4`, and both **require billing to
+be enabled** on the Codemagic account. `linux_x4` is the only upgrade if builds run out of
+memory — change the value in `codemagic.yaml` if you need it.
 
 ---
 

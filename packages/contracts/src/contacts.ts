@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { id, isoDate } from './common.js';
 
+/**
+ * A HUSHH identity fingerprint is 64 lowercase hex characters (SHA-256 over the
+ * two public identity keys). Trust Check compares this value out of band.
+ */
+export const fingerprint = z
+  .string()
+  .length(64)
+  .regex(/^[a-f0-9]{64}$/, 'must be 64 lowercase hex characters');
+
 export const ContactSchema = z.object({
   id,
   userId: id,
@@ -34,7 +43,7 @@ export type ContactRequest = z.infer<typeof ContactRequestSchema>;
 
 export const ContactRequestCreateSchema = z.object({
   username: z.string().min(3).max(32).optional(),
-  fingerprint: z.string().optional(),
+  fingerprint: fingerprint.optional(),
   qrPayload: z.string().optional(),
   message: z.string().max(200).optional(),
 });
@@ -48,7 +57,7 @@ export const ContactUpdateSchema = z.object({
 export type ContactUpdate = z.infer<typeof ContactUpdateSchema>;
 
 export const VerifyContactSchema = z.object({
-  fingerprint: z.string().min(8),
+  fingerprint,
   scannedQr: z.string().optional(),
 });
 export type VerifyContact = z.infer<typeof VerifyContactSchema>;
@@ -57,9 +66,9 @@ export const QrInvitePayloadSchema = z.object({
   v: z.literal(1),
   kind: z.literal('hushh-contact'),
   userId: id,
-  username: z.string(),
-  displayName: z.string(),
-  fingerprint: z.string(),
+  username: z.string().min(3).max(32),
+  displayName: z.string().min(1).max(64),
+  fingerprint,
   createdAt: isoDate,
 });
 export type QrInvitePayload = z.infer<typeof QrInvitePayloadSchema>;

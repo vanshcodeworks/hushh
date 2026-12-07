@@ -67,8 +67,7 @@ services:
 
       - key: APP_ORIGIN
         # PLACEHOLDER — comma-separated allowed origins for CORS. Replace with
-        # the real mobile/testing origins, or set the value in the Dashboard
-        # with `sync: false`-free edits before launch.
+        # the real mobile/testing origins (never use `*` in production).
         value: https://hushh-api.onrender.com
 
       - key: DATABASE_URL
@@ -76,9 +75,11 @@ services:
           name: hushh-postgres
           property: connectionString
 
-      # Runs `packages/database/src/migrate.ts` (applies packages/database/drizzle/*.sql)
-      # on every start. Safe for a single instance; for a paid multi-instance
-      # service prefer `preDeployCommand` instead and set this to false.
+      # On start, apps/api/src/server.ts calls `migratePgDb` from @hushh/database,
+      # which runs Drizzle's `migrate()` against packages/database/drizzle (it keeps
+      # a __drizzle_migrations journal, so it is idempotent). Safe for a single
+      # instance; for a paid multi-instance service prefer `preDeployCommand`
+      # instead and set this to false.
       # NOTE: `preDeployCommand` is unavailable on the `free` plan, which is why
       # MIGRATE_ON_START is the default here.
       - key: MIGRATE_ON_START
@@ -118,13 +119,19 @@ services:
       # TURN_SECRET is a long-lived credential: never commit it, never log it.
       # -----------------------------------------------------------------
 
-      # Connection string for the optional Render Key Value instance above.
-      # Not consumed by the API today (see the note on `hushh-cache`).
-      - key: KV_URL
+      # Host/port of the optional Render Key Value instance below.
+      # Reserved for a shared rate-limit/presence store; the API does not read
+      # REDIS_HOST / REDIS_PORT today (see the note on `hushh-cache`).
+      - key: REDIS_HOST
         fromService:
           name: hushh-cache
           type: keyvalue
-          property: connectionString
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          name: hushh-cache
+          type: keyvalue
+          property: port
 
       # Pulls every key defined in the `hushh-secrets` group below
       # (R2_*, FCM_SERVICE_ACCOUNT, TURN_*).
@@ -142,12 +149,12 @@ services:
     # `ipAllowList` is REQUIRED for Key Value instances. `[]` = internal network
     # only (the API service reaches it without touching the public internet).
     ipAllowList: []
-    # HONEST NOTE: apps/api/src/env.ts does not define REDIS_URL yet and
-    # @fastify/rate-limit currently uses its per-instance in-memory store, so
-    # the API does not connect to this instance today. It is created as an
-    # optional placeholder for a future shared rate-limit/presence store.
-    # If you do not want it, delete this entry and the KV_URL env var on the
-    # `hushh-api` service above.
+    # HONEST NOTE: apps/api/src/env.ts does not read REDIS_HOST / REDIS_PORT and
+    # @fastify/rate-limit currently uses its per-instance in-memory store, so the
+    # API does not connect to this instance today. It is created as an optional
+    # placeholder for a future shared rate-limit/presence store.
+    # If you do not want it, delete this entry plus the REDIS_HOST / REDIS_PORT
+    # env vars on the `hushh-api` service above.
 
 # ---------------------------------------------------------------------------
 # PostgreSQL

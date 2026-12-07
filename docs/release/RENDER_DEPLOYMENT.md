@@ -136,7 +136,7 @@ Set in `render.yaml`, or in the `hushh-secrets` environment group, or in the Das
 | `TURN_USERNAME` | required for calls | `hushh-secrets` | TURN username (short-lived credentials preferred). |
 | `TURN_SECRET` | required for calls | `hushh-secrets` | Long-lived TURN shared secret — a production credential. |
 | `MEDIA_LOCAL_DIR` | optional | `value: ./.media-dev` | Fallback storage path when R2 is not configured. Data does not survive a redeploy or a spin-up. |
-| `KV_URL` | reserved | `fromService: hushh-cache` | Reserved for a shared rate-limit/presence store. **Not read by the API today.** |
+| `REDIS_HOST` / `REDIS_PORT` | reserved | `fromService: hushh-cache` | Placeholder for a shared rate-limit/presence store. **Not read by the API today.** |
 | `EXPO_PUBLIC_*` | n/a | mobile app | Never set on the API. Public-only mobile config; never put secrets in it. |
 
 Changing secrets after launch (no file edit required, and preferred for real values):
