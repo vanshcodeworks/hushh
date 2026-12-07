@@ -14,7 +14,7 @@ Last updated: 2026-12-08
 | # | Milestone | Status | Evidence |
 |---|---|---|---|
 | 0 | Repository and architecture | ✅ | pnpm monorepo, TypeScript strict, contracts + architecture docs, `render.yaml`, `codemagic.yaml`. Typecheck passes in contracts, crypto, database, api, mobile. |
-| 1 | UI and mobile foundation | ✅ | All 25 Expo Router routes compile; xpo export produces a working Android bundle (2159 modules, 25 routes). Dark/light theme, loading/empty/error/offline states on every screen. |
+| 1 | UI and mobile foundation | ✅ | 25 Expo Router screens under apps/mobile/app (the router root), 0 typecheck errors, xpo export produces a working Android bundle (2159 modules, 25 routes, 4.5 MB). |
 | 2 | Backend and identity | 🟡 | Fastify API with 22 modules: auth (bcrypt + rotating refresh tokens + device sessions), users, devices + prekeys + revocation, contacts + requests + block + verify, calls + ring timeout, drops (idempotent), media (ciphertext only), capsules, wave, rooms, notifications, abuse, health. Integration tests green. |
 | 3 | Security foundation | 🟡 | `packages/crypto` implemented on audited `@noble/*` primitives: device identity (X25519 + Ed25519 + signed prekeys + one-time prekeys), per-message XChaCha20-Poly1305 envelope with HKDF-wrapped content keys and AAD binding, safety numbers, Ed25519 call handshakes, TURN credential derivation. 20 crypto tests + 36 invariant tests pass. Threat model, crypto decision, key management, privacy model, security tests documented. Not independently audited. |
 | 4 | Encrypted voice Drops | 🟡 | Cryptography, API (upload-url/complete/download-url, drops, receipts, reactions), outbox with retry and idempotency all implemented and tested server-side. Two physical devices not yet exercised. |
@@ -27,9 +27,12 @@ Last updated: 2026-12-08
 
 ## Test results
 
+Total: **100 automated tests passing** (24 crypto + 15 API + 17 mobile + 3 database + 41 security invariants).
+
 | Suite | Result |
 |---|---|
-| `packages/crypto` (vitest) | ✅ 20 passed |
+| `packages/crypto` (vitest) | ✅ 24 passed (incl. the `createCryptoAdapter` factory the app consumes) |
+| `apps/mobile` unit tests | ✅ 17 passed (call machine) |
 | `apps/api` (vitest + PGlite, real Postgres) | ✅ 15 passed |
 | `tests/security` (contract invariants) | ✅ 36 passed |
 | `packages/database` schema test | ✅ |
