@@ -1,0 +1,460 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq, isNull, or } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import {
+  CreateMessageRequestSchema,
+  MediaCompleteRequestSchema,
+  MediaDownloadResponseSchema,
+  MediaUploadRequestSchema,
+  MediaUploadResponseSchema,
+  MessageSchema,
+  ReceiptRequestSchema,
+  ReactionRequestSchema,
+} from '@hushh/contracts';
+import { z } from 'zod';
+import { messages, mediaObjects, contacts as contactsTable } from '@hushh/database';
+import { sha256Base64 } from '../lib/storage.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import type { RealtimeHub } from '../lib/ws.js';
+
+const UuidParams = z.object({ id: z.string().uuid() });
+
+export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub }): void {
+  /* ---------------- media (ciphertext only) ---------------- */
+
+  app.post('/v1/media/upload-url', { preHandler: [app.authenticate] }, async (request) => {
+    const body = MediaUploadRequestSchema.parse(request.body);
+    if (body.contentType !== 'application/octet-stream') {
+      throw badRequest('only opaque byte streams are accepted; audio is ciphertext');
+    }
+    const objectId = randomUUID();
+    const storageKey = `drops/${request.auth.sub}/${objectId}`;
+    await app.db.insert(mediaObjects).values({
+      id: objectId,
+      ownerId: request.auth.sub,
+      byteLength: body.sizeBytes,
+      checksumSha256: body.checksumSha256,
+      storageKey,
+      status: 'pending',
+    });
+    const presigned = await app.media.presignUpload({ objectId, ownerId: request.auth.sub });
+    return MediaUploadResponseSchema.parse({
+      objectId,
+      uploadUrl: app.media.supportsLocalUpload
+        ? `hushh://upload${presigned.uploadUrl}`
+        : presigned.uploadUrl,
+      method: presigned.method,
+      requiredHeaders: presigned.requiredHeaders,
+      expiresAt: presigned.expiresAt.toISOString(),
+    });
+  });
+
+  app.post('/v1/media/complete', { preHandler: [app.authenticate] }, async (request) => {
+    const body = MediaCompleteRequestSchema.parse(request.body);
+    const rows = await app.db
+      .select()
+      .from(mediaObjects)
+      .where(and(eq(mediaObjects.id, body.objectId), eq(mediaObjects.ownerId, request.auth.sub)))
+      .limit(1);
+    const object = rows[0];
+    if (!object) throw notFound('media object');
+    if (object.status === 'complete') return { objectId: object.id, checksumSha256: object.checksumSha256 };
+
+    if (app.media.mode === 'local') {
+      const bytes = await app.media.getLocal!(object.storageKey);
+      if (sha256Base64(bytes) !== body.checksumSha256) {
+        throw conflict('checksum does not match the uploaded ciphertext');
+      }
+      if (bytes.byteLength !== object.byteLength) {
+        throw conflict('uploaded size does not match the declared size');
+      }
+    }
+    await app.db.update(mediaObjects).set({ status: 'complete' }).where(eq(mediaObjects.id, object.id));
+    return { objectId: object.id, checksumSha256: object.checksumSha256 };
+  });
+
+  app.get(
+    '/v1/media/:id/download-url',
+    {
+      preHandler: [app.authenticate],
+          },
+    async (request) => {
+      const params = request.params as { id: string };
+      const rows = await app.db.select().from(mediaObjects).where(eq(mediaObjects.id, params.id)).limit(1);
+      const object = rows[0];
+      if (!object) throw notFound('media object');
+      const allowed = await canReadMedia(app, request.auth.sub, object.id, object.ownerId);
+      if (!allowed) throw forbidden('you are not a participant of this media object');
+
+      const presigned = await app.media.presignDownload({ storageKey: object.storageKey });
+      return MediaDownloadResponseSchema.parse({
+        downloadUrl: app.media.mode === 'local' ? `hushh://download${presigned.downloadUrl}` : presigned.downloadUrl,
+        expiresAt: presigned.expiresAt.toISOString(),
+        byteLength: object.byteLength,
+        checksumSha256: object.checksumSha256,
+      });
+    },
+  );
+
+  /* ---------------- drops ---------------- */
+
+  app.post('/v1/drops', { preHandler: [app.authenticate] }, async (request) => {
+    const body = CreateMessageRequestSchema.parse(request.body);
+    if (!body.recipientId && !body.roomId) throw badRequest('a Drop requires a recipient or a room');
+    if (body.recipientId && body.roomId) throw badRequest('a Drop cannot have both a recipient and a room');
+
+    const existing = await app.db.select().from(messages).where(eq(messages.id, body.id)).limit(1);
+    if (existing.length > 0) return toMessage(app, existing[0]!);
+
+    if (body.recipientId) {
+      const blocked = await app.db
+        .select()
+        .from(app.schema.blockedUsers)
+        .where(
+          or(
+            and(
+              eq(app.schema.blockedUsers.ownerId, request.auth.sub),
+              eq(app.schema.blockedUsers.blockedId, body.recipientId),
+            ),
+            and(
+              eq(app.schema.blockedUsers.ownerId, body.recipientId),
+              eq(app.schema.blockedUsers.blockedId, request.auth.sub),
+            ),
+          ),
+        )
+        .limit(1);
+      if (blocked.length > 0) throw forbidden('cannot message a blocked user');
+
+      const contact = await app.db
+        .select()
+        .from(contactsTable)
+        .where(
+          and(
+            eq(contactsTable.ownerId, request.auth.sub),
+            eq(contactsTable.peerId, body.recipientId),
+          ),
+        )
+        .limit(1);
+      if (contact.length === 0) throw forbidden('you can only send Drops to accepted contacts');
+    }
+
+    if (body.roomId) {
+      const member = await app.db
+        .select()
+        .from(app.schema.roomMembers)
+        .where(
+          and(
+            eq(app.schema.roomMembers.roomId, body.roomId),
+            eq(app.schema.roomMembers.userId, request.auth.sub),
+          ),
+        )
+        .limit(1);
+      if (member.length === 0) throw forbidden('you are not a member of this room');
+    }
+
+    const media = await app.db
+      .select()
+      .from(mediaObjects)
+      .where(and(eq(mediaObjects.id, body.objectId), eq(mediaObjects.ownerId, request.auth.sub)))
+      .limit(1);
+    if (!media[0] || media[0].status !== 'complete') {
+      throw badRequest('the referenced ciphertext was not marked complete');
+    }
+
+    await app.db.insert(messages).values({
+      id: body.id,
+      kind: body.kind,
+      senderId: request.auth.sub,
+      recipientId: body.recipientId ?? null,
+      roomId: body.roomId ?? null,
+      replyToId: body.replyToId ?? null,
+      objectId: body.objectId,
+      durationMs: body.durationMs,
+      waveform: body.waveform,
+      playOnce: body.playOnce,
+      expiresAt: body.expiresAt ? new Date(body.expiresAt) : null,
+    });
+
+    if (body.recipientId) {
+      opts.hub.deliver(
+        body.recipientId,
+        opts.hub.event('drop.sent', {
+          messageId: body.id,
+          kind: body.kind,
+          from: request.auth.sub,
+          roomId: null,
+          durationMs: body.durationMs,
+          expiresAt: body.expiresAt ?? null,
+        }),
+      );
+    }
+    if (body.roomId) {
+      const members = await app.db
+        .select()
+        .from(app.schema.roomMembers)
+        .where(eq(app.schema.roomMembers.roomId, body.roomId));
+      for (const member of members) {
+        if (member.userId === request.auth.sub) continue;
+        opts.hub.deliver(
+          member.userId,
+          opts.hub.event('drop.sent', {
+            messageId: body.id,
+            kind: 'room_drop',
+            from: request.auth.sub,
+            roomId: body.roomId,
+            durationMs: body.durationMs,
+            expiresAt: body.expiresAt ?? null,
+          }),
+        );
+      }
+    }
+
+    const created = await app.db.select().from(messages).where(eq(messages.id, body.id)).limit(1);
+    return toMessage(app, created[0]!);
+  });
+
+  app.get(
+    '/v1/drops',
+    {
+      preHandler: [app.authenticate],
+    },
+    async (request) => {
+      const query = request.query as {
+        cursor?: string;
+        limit: number;
+        kind?: string;
+        roomId?: string;
+        since?: string;
+        unreadOnly: boolean;
+      };
+      const rows = await app.db
+        .select()
+        .from(messages)
+        .where(
+          and(
+            or(eq(messages.recipientId, request.auth.sub), eq(messages.senderId, request.auth.sub)),
+            isNull(messages.deletedAt),
+          ),
+        )
+        .orderBy(descOrder())
+        .limit(query.limit + 1);
+
+      let filtered = rows.slice(0, query.limit);
+      if (query.kind) filtered = filtered.filter((m) => m.kind === query.kind);
+      if (query.roomId) filtered = filtered.filter((m) => m.roomId === query.roomId);
+      if (query.unreadOnly) {
+        filtered = filtered.filter(
+          (m) => m.recipientId === request.auth.sub && m.deliveredAt === null,
+        );
+      }
+      const nextCursor =
+        rows.length > query.limit && filtered.length > 0 ? filtered[filtered.length - 1]!.id : undefined;
+      return { items: await Promise.all(filtered.map((row) => toMessage(app, row))), nextCursor };
+    },
+  );
+
+  app.get(
+    '/v1/drops/:id',
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      const params = request.params as { id: string };
+      const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
+      const message = rows[0];
+      if (!message) throw notFound('message');
+      if (message.senderId !== request.auth.sub && message.recipientId !== request.auth.sub) {
+        throw forbidden('you are not a participant of this message');
+      }
+      return toMessage(app, message);
+    },
+  );
+
+  app.post(
+    '/v1/drops/:id/receipt',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const params = request.params as { id: string };
+      const body = ReceiptRequestSchema.parse(request.body);
+      const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
+      const message = rows[0];
+      if (!message) throw notFound('message');
+      if (message.recipientId !== request.auth.sub) throw forbidden('only the recipient may send a receipt');
+
+      await app.db
+        .insert(app.schema.messageReceipts)
+        .values({
+          messageId: message.id,
+          userId: request.auth.sub,
+          type: body.type,
+          at: new Date(body.at),
+        })
+        .onConflictDoNothing();
+
+      const patch: Record<string, unknown> = {};
+      if (body.type === 'delivered' && !message.deliveredAt) patch.deliveredAt = new Date(body.at);
+      if (body.type === 'read' && !message.readAt) patch.readAt = new Date(body.at);
+      if (Object.keys(patch).length > 0) {
+        await app.db.update(messages).set(patch).where(eq(messages.id, message.id));
+      }
+
+      const eventType =
+        body.type === 'delivered'
+          ? 'drop.delivered'
+          : body.type === 'read'
+            ? 'drop.read'
+            : 'drop.played';
+      opts.hub.deliver(
+        message.senderId,
+        opts.hub.event(eventType, { messageId: message.id, from: request.auth.sub }),
+      );
+      reply.status(204);
+      return undefined;
+    },
+  );
+
+  app.post(
+    '/v1/drops/:id/reaction',
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      const params = request.params as { id: string };
+      const body = ReactionRequestSchema.parse(request.body);
+      const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
+      const message = rows[0];
+      if (!message) throw notFound('message');
+      if (message.senderId !== request.auth.sub && message.recipientId !== request.auth.sub) {
+        throw forbidden('you are not a participant of this message');
+      }
+      await app.db
+        .insert(app.schema.messageReactions)
+        .values({ messageId: message.id, userId: request.auth.sub, emoji: body.emoji })
+        .onConflictDoNothing();
+      return toMessage(app, message);
+    },
+  );
+
+  app.delete(
+    '/v1/drops/:id',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      const params = request.params as { id: string };
+      const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
+      const message = rows[0];
+      if (!message) throw notFound('message');
+      if (message.recipientId !== request.auth.sub && message.senderId !== request.auth.sub) {
+        throw forbidden('you are not a participant of this message');
+      }
+      await app.db.update(messages).set({ deletedAt: new Date() }).where(eq(messages.id, message.id));
+      reply.status(204);
+      return undefined;
+    },
+  );
+
+  /* ---------------- local ciphertext transport (development only) ---------------- */
+
+  app.put(
+    '/v1/media/local/:objectId',
+    {
+      preHandler: [app.authenticate],
+          },
+    async (request, reply) => {
+      if (app.media.mode !== 'local' || !app.media.putLocal) {
+        throw badRequest('direct ciphertext upload is only available in development mode');
+      }
+      const params = request.params as { objectId: string };
+      const rows = await app.db
+        .select()
+        .from(mediaObjects)
+        .where(and(eq(mediaObjects.id, params.objectId), eq(mediaObjects.ownerId, request.auth.sub)))
+        .limit(1);
+      const object = rows[0];
+      if (!object) throw notFound('media object');
+      const data = request.body as Buffer;
+      if (!Buffer.isBuffer(data)) throw badRequest('expected a raw ciphertext body');
+      if (data.byteLength !== object.byteLength) {
+        throw conflict('uploaded size does not match the declared size');
+      }
+      const objectId = (request.query as { objectId?: string }).objectId ?? params.objectId;
+      await app.db
+        .update(mediaObjects)
+        .set({ status: 'complete' })
+        .where(eq(mediaObjects.id, objectId));
+      await app.media.putLocal(object.storageKey, data);
+      reply.status(204);
+      return undefined;
+    },
+  );
+
+  app.get(
+    '/v1/media/local/:storageKey',
+    { preHandler: [app.authenticate] },
+    async (request, reply) => {
+      if (app.media.mode !== 'local' || !app.media.getLocal) {
+        throw badRequest('local ciphertext transport is only available in development mode');
+      }
+      const params = request.params as { storageKey: string };
+      const allowed = await canReadMediaByKey(app, request.auth.sub, params.storageKey);
+      if (!allowed) throw forbidden('you are not authorized for this object');
+      const bytes = await app.media.getLocal(params.storageKey);
+      reply
+        .header('content-type', 'application/octet-stream')
+        .header('content-length', String(bytes.byteLength))
+        .header('cache-control', 'no-store');
+      return reply.send(bytes);
+    },
+  );
+}
+
+function descOrder() {
+  return messages.createdAt;
+}
+
+async function canReadMedia(
+  app: FastifyInstance,
+  userId: string,
+  objectId: string,
+  ownerId: string,
+): Promise<boolean> {
+  if (ownerId === userId) return true;
+  const referenced = await app.db.select().from(messages).where(eq(messages.objectId, objectId));
+  if (referenced.length === 0) return false;
+  return referenced.some((m) => {
+    if (m.senderId === userId || m.recipientId === userId) return true;
+    return false;
+  });
+}
+
+async function canReadMediaByKey(
+  app: FastifyInstance,
+  userId: string,
+  storageKey: string,
+): Promise<boolean> {
+  const rows = await app.db.select().from(mediaObjects).where(eq(mediaObjects.storageKey, storageKey)).limit(1);
+  const object = rows[0];
+  if (!object) return false;
+  if (object.ownerId === userId) return true;
+  const referenced = await app.db.select().from(messages).where(eq(messages.objectId, object.id));
+  return referenced.some((m) => m.senderId === userId || m.recipientId === userId);
+}
+
+export async function toMessage(app: FastifyInstance, row: typeof messages.$inferSelect) {
+  const reactions = await app.db
+    .select()
+    .from(app.schema.messageReactions)
+    .where(eq(app.schema.messageReactions.messageId, row.id));
+  return MessageSchema.parse({
+    id: row.id,
+    kind: row.kind,
+    senderId: row.senderId,
+    recipientId: row.recipientId,
+    roomId: row.roomId,
+    replyToId: row.replyToId,
+    objectId: row.objectId,
+    durationMs: row.durationMs,
+    waveform: row.waveform,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    playOnce: row.playOnce,
+    deliveredAt: row.deliveredAt ? row.deliveredAt.toISOString() : null,
+    readAt: row.readAt ? row.readAt.toISOString() : null,
+    reactions: reactions.map((r) => r.emoji),
+  });
+}

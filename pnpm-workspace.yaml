@@ -1,0 +1,13 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+nodeLinker: hoisted
+shamefullyHoist: true
+confirmModulesPurge: false
+
+allowBuilds:
+  '@firebase/util': true
+  'esbuild': true
+  'protobufjs': true
+  '@electric-sql/pglite': true

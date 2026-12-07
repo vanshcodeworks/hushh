@@ -1,0 +1,29 @@
+{
+  "name": "hushh",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.6.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:mobile": "pnpm --filter @hushh/mobile start",
+    "dev:api": "pnpm --filter @hushh/api dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "build": "turbo run build",
+    "db:generate": "pnpm --filter @hushh/database generate",
+    "db:migrate": "pnpm --filter @hushh/database migrate",
+    "db:studio": "pnpm --filter @hushh/database studio",
+    "prebuild:android": "pnpm --filter @hushh/mobile prebuild:android",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "prettier": "^3.5.3",
+    "turbo": "^2.5.0",
+    "typescript": "~5.8.3"
+  }
+}

@@ -1,0 +1,49 @@
+import { PushPayloadSchema, type PushPayload } from '@hushh/contracts';
+import type { NotificationDeviceRow } from './devices-repo.js';
+
+/**
+ * Push sender. Payload content is fixed by `PushPayloadSchema`: a generic sentence
+ * plus an opaque id. If FCM is not configured the sender is a no-op and never
+ * logs message content.
+ */
+export interface PushSender {
+  send(device: { token: string }, payload: PushPayload): Promise<void>;
+}
+
+export function isGenericPushPayload(payload: unknown): boolean {
+  const parsed = PushPayloadSchema.safeParse(payload);
+  if (!parsed.success) return false;
+  const data = payload as { data?: Record<string, unknown> };
+  if (data.data && 'audio' in data.data) return false;
+  return true;
+}
+
+export class NoopPushSender implements PushSender {
+  async send(): Promise<void> {
+    /* no credentials configured; intentionally silent */
+  }
+}
+
+export class FcmPushSender implements PushSender {
+  private constructor(private readonly app: { messaging(): { send(message: unknown): Promise<string> } }) {}
+
+  static async create(serviceAccountJson: string): Promise<FcmPushSender> {
+    const { default: admin } = await import('firebase-admin');
+    const serviceAccount = JSON.parse(serviceAccountJson) as Record<string, unknown>;
+    const app = admin.apps.length
+      ? admin.apps[0]!
+      : admin.initializeApp({ credential: admin.credential.cert(serviceAccount as object) });
+    return new FcmPushSender(app as never);
+  }
+
+  async send(device: { token: string }, payload: PushPayload): Promise<void> {
+    await this.app.messaging().send({
+      token: device.token,
+      notification: { title: payload.title, body: payload.body },
+      data: payload.data,
+      android: { priority: 'high' },
+    });
+  }
+}
+
+export type NotificationDeviceLike = NotificationDeviceRow;

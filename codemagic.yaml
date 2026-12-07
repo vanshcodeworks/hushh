@@ -1,0 +1,291 @@
+# HUSHH Android CI — DRAFT. NO BUILD HAS EVER RUN.
+#
+# Status: this file has never been executed. No build has succeeded, no APK has been
+# produced, and no release has been signed. See docs/release/CODEMAGIC_SETUP.md and
+# docs/release/RELEASE_CHECKLIST.md for the manual steps that are still required.
+#
+# Repo prerequisites this workflow depends on (all present in P:\hushh):
+#   - pnpm-lock.yaml at the repo root            -> `pnpm install --frozen-lockfile`
+#   - .nvmrc (22.13.1) / engines >=22.13.0       -> `environment.node`
+#   - apps/mobile/app.config.ts + assets/        -> `expo prebuild`
+#
+# KNOWN BLOCKERS AT THE TIME OF WRITING (must be fixed before the first green build):
+#   1. apps/mobile/app.config.ts loads the local plugin `./plugins/withHushhNative.js`,
+#      which DOES NOT EXIST in the repository. `expo prebuild` resolves plugins from
+#      app.config.ts and will fail until that file is added by the native agent.
+#   2. There is no `apps/mobile/app/` (or `src/app/`) route tree, although
+#      package.json `main` is `expo-router/entry`. The JS bundle step cannot succeed
+#      without routes.
+#   Both are tracked in docs/IMPLEMENTATION_STATUS.md; neither is fixable here because
+#   this file may not create or edit other files.
+#
+# Credentials: NO keystore, password, alias or base64 blob is committed to this file.
+# Release signing reads only Codemagic-side values (see docs/release/CODEMAGIC_SETUP.md).
+
+definitions:
+  checkout_source: &checkout_source
+    name: Checkout / verify source revision
+    script: |
+      set -euo pipefail
+      # Codemagic clones the repo before `scripts` run; verify what we got.
+      git rev-parse --short HEAD
+      test -f codemagic.yaml
+      test -f pnpm-lock.yaml
+      echo "Checked out revision verified."
+
+  verify_node: &verify_node
+    name: Verify Node 22.13.x (matches .nvmrc and engines)
+    script: |
+      set -euo pipefail
+      actual="$(node -p 'process.version')"
+      echo "Node version: $actual"
+      case "$actual" in
+        v22.13.*) echo "Node $actual matches .nvmrc (22.13.1) / engines (>=22.13.0)." ;;
+        *) echo "Expected Node v22.13.x (.nvmrc = $(cat .nvmrc)); got $actual"; exit 1 ;;
+      esac
+
+  install_deps: &install_deps
+    name: Install toolchain and dependencies
+    script: |
+      set -euo pipefail
+      corepack enable
+      corepack prepare pnpm@11.6.0 --activate
+      pnpm --version
+      pnpm install --frozen-lockfile
+
+  expo_dependency_check: &expo_dependency_check
+    name: Expo dependency check
+    script: |
+      set -euo pipefail
+      # `expo install --check` is deprecated in recent Expo CLI releases and may not
+      # exist in SDK 58; treat a non-zero result as informational, then run
+      # expo-doctor (the project's own `pnpm check`) for the real signal.
+      pnpm --filter @hushh/mobile exec expo install --check \
+        || echo "WARNING: expo install --check unavailable in this Expo CLI version."
+    # Keep builds alive: a stale dependency set is a warning here, not a release gate.
+    ignore_failure: true
+
+  expo_doctor: &expo_doctor
+    name: Expo doctor (informational)
+    script: pnpm --filter @hushh/mobile check
+    ignore_failure: true
+
+  static_checks: &static_checks
+    name: Lint, typecheck, unit tests
+    script: |
+      set -euo pipefail
+      pnpm lint
+      pnpm typecheck
+      pnpm test
+      # NOTE: `tests/` (integration + security suites) is NOT a pnpm workspace package,
+      # so `pnpm test` (turbo) does not run it. Those suites need a live PostgreSQL and
+      # stay manual until a root `test:qa` script exists.
+
+  prebuild_android: &prebuild_android
+    name: Expo prebuild (Android, generates gitignored android/)
+    script: |
+      set -euo pipefail
+      android_dir="$CM_BUILD_DIR/apps/mobile/android"
+      pnpm prebuild:android
+      test -f "$android_dir/gradlew" || { echo "expo prebuild did not generate android/gradlew"; exit 1; }
+      sdk_dir="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"
+      test -d "$sdk_dir" || { echo "Android SDK not found at $sdk_dir"; exit 1; }
+      echo "sdk.dir=$sdk_dir" > "$android_dir/local.properties"
+      echo "Generated $android_dir"
+
+  gradle_debug: &gradle_debug
+    name: Gradle assembleDebug
+    script: |
+      set -euo pipefail
+      cd "$CM_BUILD_DIR/apps/mobile/android"
+      ./gradlew assembleDebug --no-daemon --stacktrace
+
+  # Release keystore handling. Two supported sources, both resolved to a single file
+  # path so the signing step never needs to care which one was used:
+  #   (a) Codemagic Code Signing Identity upload -> CM_KEYSTORE_PATH (+ CM_KEYSTORE_PASSWORD,
+  #       CM_KEY_ALIAS, CM_KEY_PASSWORD), configured via `environment.android_signing`
+  #       in the release-apk workflow below. This is the primary path.
+  #   (b) a secure environment variable holding the base64 of a .jks / .keystore file
+  #       (KEYSTORE_BASE64 in the `hushh-release` group), decoded here to disk.
+  # The base64 source keeps credential material inside Codemagic's encrypted store:
+  # nothing is ever written to codemagic.yaml or echoed to the build log.
+  decode_keystore: &decode_keystore
+    name: Decode keystore from secure base64 variable (if configured)
+    script: |
+      set -euo pipefail
+      out="$CM_BUILD_DIR/hushh-release.keystore"
+      if [ -n "${CM_KEYSTORE_PATH:-}" ] && [ -f "${CM_KEYSTORE_PATH:-}" ]; then
+        echo "Using Codemagic keystore file fetched via android_signing: $CM_KEYSTORE_PATH"
+      elif [ -n "${KEYSTORE_BASE64:-}" ]; then
+        echo "Decoding KEYSTORE_BASE64 to $out (value never printed)"
+        printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$out"
+        test -s "$out" || { echo "Decoded keystore is empty"; exit 1; }
+        echo "Decoded keystore written; size $(wc -c < "$out") bytes"
+        echo "Later steps resolve the keystore as: \${CM_KEYSTORE_PATH:-\$out}"
+      else
+        echo "No keystore material: neither CM_KEYSTORE_PATH nor KEYSTORE_BASE64 is set."
+        echo "See docs/release/CODEMAGIC_SETUP.md — a release APK cannot be produced."
+        exit 1
+      fi
+
+  # Fails the build early, with a readable message, if any signing value is missing.
+  # Prints only non-secret metadata (presence, alias length); never prints a value.
+  # Codemagic runs each script in its own shell, so the keystore path is re-resolved
+  # here and in the signing step (CM_KEYSTORE_PATH from android_signing, else the
+  # file decoded from KEYSTORE_BASE64 by the step above).
+  verify_signing_env: &verify_signing_env
+    name: Verify signing environment (values never printed)
+    script: |
+      set -euo pipefail
+      KEYSTORE="${CM_KEYSTORE_PATH:-$CM_BUILD_DIR/hushh-release.keystore}"
+      [ -n "${CM_KEYSTORE_PATH:-}" ] || echo "CM_KEYSTORE_PATH is unset; using base64-decoded keystore fallback."
+      test -f "$KEYSTORE" || { echo "Keystore not found at $KEYSTORE"; exit 1; }
+      for v in CM_KEYSTORE_PASSWORD CM_KEY_ALIAS CM_KEY_PASSWORD; do
+        if [ -z "${!v:-}" ]; then echo "$v is not set (must come from Codemagic, not from this file)"; exit 1; fi
+      done
+      echo "Keystore: present ($(wc -c < "$KEYSTORE") bytes)"
+      echo "Key alias: set, length ${#CM_KEY_ALIAS}"
+      echo "Keystore password: set, length ${#CM_KEYSTORE_PASSWORD}"
+      echo "Key password:      set, length ${#CM_KEY_PASSWORD}"
+
+  gradle_release: &gradle_release
+    name: Gradle assembleRelease
+    script: |
+      set -euo pipefail
+      cd "$CM_BUILD_DIR/apps/mobile/android"
+      ./gradlew assembleRelease --no-daemon --stacktrace
+
+  # Signs whatever Gradle produced. If the generated android/app/build.gradle already
+  # contains a release signingConfig, Gradle emits a signed app-release.apk and this
+  # step only verifies it; otherwise it signs the unsigned APK with apksigner from the
+  # Android SDK build-tools. The unsigned APK is deleted afterwards so that only the
+  # signed artifact can ever be published.
+  sign_release_apk: &sign_release_apk
+    name: Sign release APK with keystore (apksigner)
+    script: |
+      set -euo pipefail
+      out_dir="$CM_BUILD_DIR/apps/mobile/android/app/build/outputs/apk/release"
+      signed="$out_dir/app-release-signed.apk"
+      test -d "$out_dir" || { echo "No release output directory at $out_dir"; exit 1; }
+
+      candidate="$(find "$out_dir" -maxdepth 1 -type f -name 'app-release*.apk' \
+        ! -name 'app-release-signed.apk' | sort | head -n 1)"
+      [ -n "$candidate" ] || { echo "No app-release*.apk produced by assembleRelease"; exit 1; }
+      echo "Candidate APK: $(basename "$candidate")"
+
+      sdk_dir="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}"
+      apksigner="$(find "$sdk_dir/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+      [ -n "$apksigner" ] || { echo "apksigner not found under $sdk_dir/build-tools"; exit 1; }
+      KEYSTORE="${CM_KEYSTORE_PATH:-$CM_BUILD_DIR/hushh-release.keystore}"
+      [ -f "$KEYSTORE" ] || { echo "Keystore not found at $KEYSTORE"; exit 1; }
+
+      if "$apksigner" verify --print-certs "$candidate" >/dev/null 2>&1; then
+        echo "Gradle already produced a signed APK; renaming to app-release-signed.apk."
+        mv "$candidate" "$signed"
+      else
+        echo "Gradle output is unsigned; signing with apksigner."
+        "$apksigner" sign \
+          --ks "$KEYSTORE" \
+          --ks-key-alias "$CM_KEY_ALIAS" \
+          --ks-pass env:CM_KEYSTORE_PASSWORD \
+          --key-pass env:CM_KEY_PASSWORD \
+          --out "$signed" \
+          "$candidate"
+      fi
+
+      # Verify the artifact we intend to publish is signed and print its signer.
+      "$apksigner" verify --print-certs --verbose "$signed" | sed -n '1,6p'
+      echo "Signed APK: $signed ($(wc -c < "$signed") bytes)"
+
+      # Remove every unsigned APK so it cannot be published by accident.
+      find "$out_dir" -maxdepth 1 -type f -name 'app-release*.apk' \
+        ! -name 'app-release-signed.apk' -print -delete
+
+workflows:
+  debug-apk:
+    name: HUSHH Android debug APK
+    max_build_duration: 90
+    instance_type: linux_x2
+    environment:
+      node: 22.13.1
+      java: 17
+      groups:
+        - hushh-ci-public
+      vars:
+        EXPO_PUBLIC_APP_ENV: ci
+        # Placeholders — the API is not deployed yet. EXPO_PUBLIC_* values are baked
+        # into the APK at build time; change them to a real deployment before handing
+        # this APK to testers.
+        EXPO_PUBLIC_API_URL: https://hushh-api.onrender.com
+        EXPO_PUBLIC_WS_URL: wss://hushh-api.onrender.com
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: '*'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+    scripts:
+      - *checkout_source
+      - *verify_node
+      - *install_deps
+      - *expo_dependency_check
+      - *expo_doctor
+      - *static_checks
+      - *prebuild_android
+      - *gradle_debug
+    artifacts:
+      - apps/mobile/android/app/build/outputs/apk/debug/*.apk
+
+  release-apk:
+    name: HUSHH Android signed release APK
+    max_build_duration: 120
+    instance_type: linux_x2
+    environment:
+      node: 22.13.1
+      java: 17
+      groups:
+        - hushh-release
+      # Reference name of the keystore uploaded under Team settings ->
+      # codemagic.yaml settings -> Code signing identities -> Android keystores.
+      # Codemagic then fetches it onto the build machine and exports
+      # CM_KEYSTORE_PATH / CM_KEYSTORE_PASSWORD / CM_KEY_ALIAS / CM_KEY_PASSWORD.
+      # This reference name is not a credential; the keystore never enters Git.
+      android_signing:
+        - hushh-release-keystore
+      vars:
+        EXPO_PUBLIC_APP_ENV: production
+        # PLACEHOLDERS — set to the real production API origin before a public APK.
+        EXPO_PUBLIC_API_URL: https://hushh-api.onrender.com
+        EXPO_PUBLIC_WS_URL: wss://hushh-api.onrender.com
+    triggering:
+      # Manual builds are always available from the Codemagic UI.
+      # Automatic release builds only on version tags, never on arbitrary pushes.
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'v*'
+          include: true
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $HOME/.gradle/caches
+    scripts:
+      - *checkout_source
+      - *verify_node
+      - *install_deps
+      - *expo_dependency_check
+      - *expo_doctor
+      - *static_checks
+      - *prebuild_android
+      - *decode_keystore
+      - *verify_signing_env
+      - *gradle_release
+      - *sign_release_apk
+    artifacts:
+      - apps/mobile/android/app/build/outputs/apk/release/app-release-signed.apk
