@@ -23,7 +23,8 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
-import { stateOf, type FeatureFlag } from '@hushh/config';
+import { stateOf } from '@hushh/config';
+import type { FeatureFlag } from '@hushh/contracts';
 import { EmptyState, ErrorState, LoadingSkeleton } from '~/components';
 import { useTheme } from '~/theme';
 import { errorCode, errorMessage, isOnline } from '~/services/api-client';
@@ -314,7 +315,9 @@ function bootstrapCallSession(): void {
         if (!device) return null;
         return { userId: peerId, deviceId: device.deviceId, fingerprint: device.fingerprint };
       },
-      onCallEnd: (callId, reason) => endCall(callId, reason),
+      onCallEnd: async (callId, reason) => {
+        await endCall(callId, reason);
+      },
     });
   } catch {
     // No crypto adapter in this build: calls remain REST-driven and the Call
@@ -329,16 +332,29 @@ function bootstrapCallSession(): void {
 interface AuthState {
   ready: boolean;
   authed: boolean;
+  onboarded: boolean;
+  /** An account *and* a finished onboarding are required to open the app. */
+  unlocked: boolean;
 }
 
 function useAuthState(): AuthState {
-  const [state, setState] = useState<AuthState>({ ready: false, authed: false });
+  const [state, setState] = useState<AuthState>({
+    ready: false,
+    authed: false,
+    onboarded: false,
+    unlocked: false,
+  });
 
   useEffect(() => {
     let alive = true;
-    void hydrateTokens().then(() => {
-      if (alive) setState({ ready: true, authed: Boolean(getAccessToken()) });
-    });
+    void (async () => {
+      await hydrateTokens();
+      if (!alive) return;
+      const onboarded = await isOnboardingComplete();
+      if (!alive) return;
+      const authed = Boolean(getAccessToken());
+      setState({ ready: true, authed, onboarded, unlocked: authed && onboarded });
+    })();
 
     const unsubscribeTokens = subscribeTokens(() => {
       setState((current) => ({ ...current, authed: Boolean(getAccessToken()) }));
@@ -362,12 +378,45 @@ function ThemedStatusBar(): React.ReactElement {
   return <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />;
 }
 
-function AuthGate({ children }: { children: React.ReactNode }): React.ReactElement {
+function AppStack({ unlocked }: { unlocked: boolean }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: theme.colors.background },
+      }}
+    >
+      <Stack.Screen name="index" />
+      <Stack.Protected guard={!unlocked}>
+        <Stack.Screen name="(onboarding)" />
+      </Stack.Protected>
+      <Stack.Protected guard={unlocked}>
+        <Stack.Screen name="(main)" />
+        <Stack.Screen name="conversation/[id]" />
+        <Stack.Screen name="call/[id]" />
+        <Stack.Screen name="walkie" />
+        <Stack.Screen name="capsules" />
+        <Stack.Screen name="wave" />
+        <Stack.Screen name="rooms" />
+        <Stack.Screen name="rooms/[id]" />
+        <Stack.Screen name="security/index" />
+        <Stack.Screen name="settings/index" />
+        <Stack.Screen name="contacts/[id]" />
+        <Stack.Screen name="qr/index" />
+        <Stack.Screen name="scan/index" />
+        <Stack.Screen name="notifications" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+function AuthGate(): React.ReactElement {
   const theme = useTheme();
   const router = useRouter();
-  const { ready, authed } = useAuthState();
+  const { ready, authed, unlocked } = useAuthState();
 
-  // Notifications, the realtime socket and the call session are wired once.
+  // One notification handler registration for the whole app.
   useEffect(() => {
     configureNotifications();
   }, []);
@@ -388,14 +437,14 @@ function AuthGate({ children }: { children: React.ReactNode }): React.ReactEleme
   useEffect(() => {
     if (!ready) return;
     const open = (url: string | null): void => {
-      if (!url || !authed) return;
+      if (!url || !unlocked) return;
       const route = routeFromHushhUrl(url);
       if (route) router.push(route);
     };
     void Linking.getInitialURL().then(open);
     const subscription = Linking.addEventListener('url', (event) => open(event.url));
     return () => subscription.remove();
-  }, [ready, authed, router]);
+  }, [ready, unlocked, router]);
 
   if (!ready) {
     return (
@@ -405,46 +454,17 @@ function AuthGate({ children }: { children: React.ReactNode }): React.ReactEleme
     );
   }
 
-  return <>{children}</>;
+  return <AppStack unlocked={unlocked} />;
 }
 
 export default function RootLayout(): React.ReactElement {
   const queryClient = useMemo(() => new QueryClient(), []);
-  const theme = useTheme();
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <AuthGate>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.colors.background },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Protected guard={false}>
-                <Stack.Screen name="(onboarding)" />
-              </Stack.Protected>
-              <Stack.Protected guard={true}>
-                <Stack.Screen name="(main)" />
-                <Stack.Screen name="conversation/[id]" />
-                <Stack.Screen name="call/[id]" />
-                <Stack.Screen name="walkie" />
-                <Stack.Screen name="capsules" />
-                <Stack.Screen name="wave" />
-                <Stack.Screen name="rooms" />
-                <Stack.Screen name="rooms/[id]" />
-                <Stack.Screen name="security/index" />
-                <Stack.Screen name="settings/index" />
-                <Stack.Screen name="contacts/[id]" />
-                <Stack.Screen name="qr/index" />
-                <Stack.Screen name="scan/index" />
-                <Stack.Screen name="notifications" />
-              </Stack.Protected>
-            </Stack>
-          </AuthGate>
+          <AuthGate />
           <ThemedStatusBar />
         </QueryClientProvider>
       </SafeAreaProvider>
@@ -454,7 +474,7 @@ export default function RootLayout(): React.ReactElement {
 
 /** Onboarding completion is persisted in the secure store; no plaintext flag. */
 export async function setOnboardingComplete(): Promise<void> {
-  await SecureStore.setItemAsync(ONBOARDED_KEY, '1', { keychainAccessible: SecureStore.WHEN_UNLOCKED });
+  await SecureStore.setItemAsync(ONBOARDED_KEY, '1');
 }
 
 export async function isOnboardingComplete(): Promise<boolean> {
