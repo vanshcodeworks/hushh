@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
-import { useTheme, type ThemeName } from '../theme/index.js';
+import { useTheme, type ThemeName } from '../theme/index';
 
 export type TypographyVariant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption';
 

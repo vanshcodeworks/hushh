@@ -1,5 +1,5 @@
 import { PushPayloadSchema, type PushPayload } from '@hushh/contracts';
-import type { NotificationDeviceRow } from './devices-repo.js';
+import type { NotificationDeviceRow } from './devices-repo';
 
 /**
  * Push sender. Payload content is fixed by `PushPayloadSchema`: a generic sentence

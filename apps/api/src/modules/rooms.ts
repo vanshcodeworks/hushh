@@ -3,8 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import { CreateRoomRequestSchema, RoomInviteRequestSchema } from '@hushh/contracts';
 import { z } from 'zod';
 import { roomMembers, rooms } from '@hushh/database';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import type { RealtimeHub } from '../lib/ws.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import type { RealtimeHub } from '../lib/ws';
 
 const UuidParams = z.object({ id: z.string().uuid() });
 

@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import { badRequest } from './errors.js';
+import { badRequest } from './errors';
 
 /** Zod issues are surfaced without values so secrets/ciphertext never leak into errors or logs. */
 function safeIssues(error: z.ZodError): unknown[] {

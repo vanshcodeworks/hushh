@@ -47,6 +47,13 @@ export default function DropsRoute(): React.ReactElement {
     return contacts.data?.find((contact) => contact.userId === otherId || contact.id === otherId);
   };
 
+  const replyTargetFor = (message: Message): string | null => {
+    const contact = contactFor(message);
+    if (contact) return contact.id;
+    if (message.senderId === myId) return message.recipientId;
+    return message.senderId;
+  };
+
   const visible = useMemo(() => {
     const items = messages.data?.items ?? [];
     const byDirection = items.filter((message) =>
@@ -207,7 +214,9 @@ export default function DropsRoute(): React.ReactElement {
                 />
                 <View style={styles.cardHeaderText}>
                   <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                    {outgoing ? 'to ' + (contact?.displayName ?? nameFor(message.recipientId ?? '')) : nameFor(message.senderId)}
+                    {outgoing
+                      ? 'to ' + (contact?.displayName ?? (message.recipientId ? nameFor(message.recipientId) : 'recipient'))
+                      : nameFor(message.senderId)}
                   </Text>
                   <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
                     {new Date(message.createdAt).toLocaleString()} · {message.kind}
@@ -229,8 +238,8 @@ export default function DropsRoute(): React.ReactElement {
                   accessibilityRole="button"
                   accessibilityLabel="reply with a voice drop"
                   onPress={() => {
-                    const target = contact?.id ?? message.senderId;
-                    router.push(`/conversation/${target}?record=1`);
+                    const target = replyTargetFor(message);
+                    if (target) router.push(`/conversation/${target}?record=1`);
                   }}
                   style={styles.reply}
                 >

@@ -8,8 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useTheme } from '~/theme';
-import { Waveform } from './Waveform.js';
-import { formatDuration } from './DurationLabel.js';
+import { Waveform } from './Waveform';
+import { formatDuration } from './DurationLabel';
 
 /** Live recording indicator: pulsing mic dot, timer and live waveform. */
 export function RecordingIndicator({

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { base64, id, isoDate, pagination } from './common.js';
+import { base64, id, isoDate, pagination } from './common';
 
 export const MessageKindSchema = z.enum(['drop', 'ping', 'voicemail', 'capsule', 'wave', 'room_drop']);
 export type MessageKind = z.infer<typeof MessageKindSchema>;

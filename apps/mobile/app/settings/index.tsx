@@ -14,10 +14,9 @@ import {
   configureNotifications,
   registerPushToken,
   requestPushPermission,
-  unregisterPushToken,
 } from '~/services/notifications';
 import { useTheme, useThemeControls } from '~/theme';
-import { LoadingBlock, NoticeBanner, describeNetwork, routeParam } from '../_layout';
+import { LoadingBlock, NoticeBanner, describeNetwork } from '../_layout';
 import { flushOutbox, pendingCount } from '~/services/outbox';
 import { errorMessage } from '~/services/api-client';
 import { stateOf } from '@hushh/config';
@@ -69,7 +68,6 @@ export default function SettingsRoute(): React.ReactElement {
   const theme = useTheme();
   const controls = useThemeControls();
   const router = useRouter();
-  void routeParam;
 
   const [silentMode, setSilentMode] = useState(true);
   const [micStatus, setMicStatus] = useState('checking…');

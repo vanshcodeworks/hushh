@@ -1,9 +1,9 @@
-import type { RealtimeHub } from './lib/ws.js';
-import type { MediaStore } from './lib/storage.js';
-import type { PushSender } from './lib/push.js';
+import type { RealtimeHub } from './lib/ws';
+import type { MediaStore } from './lib/storage';
+import type { PushSender } from './lib/push';
 import type { AnyDatabase } from '@hushh/database';
 import type { schema } from '@hushh/database';
-import type { ApiEnv } from './env.js';
+import type { ApiEnv } from './env';
 import type bcryptns from 'bcryptjs';
 
 declare module 'fastify' {

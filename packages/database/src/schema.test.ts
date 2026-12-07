@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getTableName } from 'drizzle-orm';
-import { devices, messages, schema, users } from './schema.js';
+import { devices, messages, schema, users } from './schema';
 
 describe('database schema', () => {
   it('exports all contract-backed tables', () => {

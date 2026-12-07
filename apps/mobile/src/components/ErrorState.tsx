@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '~/theme';
-import { HushButton } from './HushButton.js';
+import { HushButton } from './HushButton';
 
 export interface ErrorStateProps {
   title?: string;

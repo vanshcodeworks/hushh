@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from './setup.js';
-import { loadEnv } from '../src/env.js';
+import { createTestApp } from './setup';
+import { loadEnv } from '../src/env';
 
 function identity(seed: string) {
   // Deterministic, valid base64 stand-ins for public key material.

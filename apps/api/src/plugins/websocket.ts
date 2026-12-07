@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { ClientMessageSchema } from '@hushh/contracts';
-import type { RealtimeHub, SocketLike } from '../lib/ws.js';
+import type { RealtimeHub, SocketLike } from '../lib/ws';
 
 type WebSocketHandle = {
   send: (data: string) => void;

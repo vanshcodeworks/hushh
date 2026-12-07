@@ -4,8 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { CreateWaveRequestSchema, WaveReactionRequestSchema } from '@hushh/contracts';
 import { z } from 'zod';
 import { waves, waveRecipients, waveReactions } from '@hushh/database';
-import { badRequest, forbidden, notFound } from '../lib/errors.js';
-import type { RealtimeHub } from '../lib/ws.js';
+import { badRequest, forbidden, notFound } from '../lib/errors';
+import type { RealtimeHub } from '../lib/ws';
 
 const UuidParams = z.object({ id: z.string().uuid() });
 

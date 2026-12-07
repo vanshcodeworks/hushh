@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate } from './common.js';
+import { id, isoDate } from './common';
 
 export const CallStatusSchema = z.enum([
   'ringing',

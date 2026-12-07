@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { id, isoDate } from './common.js';
-import { WaveformSchema } from './messages.js';
+import { id, isoDate } from './common';
+import { WaveformSchema } from './messages';
 
 export const WaveStatusSchema = z.enum(['active', 'expired', 'deleted']);
 export type WaveStatus = z.infer<typeof WaveStatusSchema>;

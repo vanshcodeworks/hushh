@@ -2,10 +2,10 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Message, DeliveryState } from '@hushh/contracts';
 import { useTheme } from '~/theme';
-import { ContactAvatar } from './ContactAvatar.js';
-import { DurationLabel } from './DurationLabel.js';
-import { EncryptedBadge } from './EncryptedBadge.js';
-import { PlaybackControls } from './PlaybackControls.js';
+import { ContactAvatar } from './ContactAvatar';
+import { DurationLabel } from './DurationLabel';
+import { EncryptedBadge } from './EncryptedBadge';
+import { PlaybackControls } from './PlaybackControls';
 
 export interface VoiceMessageCardProps {
   message: Message;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from './setup.js';
+import { createTestApp } from './setup';
 
 type App = Awaited<ReturnType<typeof createTestApp>>;
 

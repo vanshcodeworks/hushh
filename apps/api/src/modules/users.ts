@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { UpdateUserRequestSchema, UserSelfSchema } from '@hushh/contracts';
 import { z } from 'zod';
 import { devices, identities, privacySettings, users } from '@hushh/database';
-import { badRequest, notFound } from '../lib/errors.js';
+import { badRequest, notFound } from '../lib/errors';
 
 const DeleteAccountSchema = z.object({ confirmation: z.literal('DELETE_ACCOUNT') });
 

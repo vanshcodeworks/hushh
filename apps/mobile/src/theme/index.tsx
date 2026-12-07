@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
-import { darkTheme, lightTheme, type Theme, type ThemeName } from './tokens.js';
+import { darkTheme, lightTheme, type Theme, type ThemeName } from './tokens';
 
 export type ThemePreference = ThemeName | 'system';
 
@@ -47,4 +47,4 @@ export function useThemeControls(): Omit<ThemeContextValue, 'theme'> {
 }
 
 export { darkTheme, lightTheme };
-export * from './tokens.js';
+export * from './tokens';

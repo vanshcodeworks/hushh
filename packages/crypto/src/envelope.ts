@@ -4,7 +4,7 @@ import { randomBytes } from '@noble/hashes/utils.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import type { DeviceBundle, EncryptedEnvelope } from '@hushh/contracts';
-import { concat, fromBase64, toBase64, utf8 } from './base64.js';
+import { concat, fromBase64, toBase64, utf8 } from './base64';
 
 export const ENVELOPE_VERSION = 1;
 const ALGORITHM = 'XChaCha20-Poly1305';

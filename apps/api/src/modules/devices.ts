@@ -4,9 +4,9 @@ import type { FastifyInstance } from 'fastify';
 import { DeviceRegistrationSchema, RevokeDeviceRequestSchema } from '@hushh/contracts';
 import { z } from 'zod';
 import { devices, identities, preKeys } from '@hushh/database';
-import { activeDevice } from '../helpers.js';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import type { RealtimeHub } from '../lib/ws.js';
+import { activeDevice } from '../helpers';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import type { RealtimeHub } from '../lib/ws';
 
 function deviceFingerprintOf(device: {
   identityPublicKey: string;

@@ -5,14 +5,12 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ContactAvatar, EmptyState, ErrorState, EncryptedBadge } from '~/components';
+import { ContactAvatar, EmptyState, EncryptedBadge } from '~/components';
 import { useTheme } from '~/theme';
-import { AsyncBody, LoadingBlock, NoticeBanner, routeParam } from '../_layout';
+import { AsyncBody, useResource } from '../_layout';
 import { getMe, logout } from '~/services/auth';
 import { useThemeControls } from '~/theme';
 import { listDevices } from '~/services/devices';
-import { useResource } from '../_layout';
-import { isOnline } from '~/services/api-client';
 
 export default function ProfileRoute(): React.ReactElement {
   const theme = useTheme();
@@ -20,8 +18,6 @@ export default function ProfileRoute(): React.ReactElement {
   const router = useRouter();
   const me = useResource(['me'], getMe);
   const devices = useResource(['devices'], listDevices);
-
-  void routeParam;
 
   const rows: readonly { label: string; hint: string; onPress: () => void }[] = [
     { label: 'security centre', hint: 'devices, sessions, verified identities, blocked list', onPress: () => router.push('/security/index') },
@@ -120,8 +116,6 @@ export default function ProfileRoute(): React.ReactElement {
         }
       </AsyncBody>
 
-      <NoticeBanner text={me.error ?? devices.error ?? ''} />
-
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="toggle dark or light appearance"
@@ -139,11 +133,13 @@ export default function ProfileRoute(): React.ReactElement {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="sign out of this device"
-        disabled={!me.data}
         onPress={() => {
           void (async () => {
-            if (!(await isOnline())) return;
-            await logout();
+            try {
+              await logout();
+            } catch {
+              // Tokens are cleared locally by logout() even when the server is unreachable.
+            }
             router.replace('/(onboarding)/welcome');
           })();
         }}
@@ -153,14 +149,6 @@ export default function ProfileRoute(): React.ReactElement {
           sign out
         </Text>
       </Pressable>
-
-      {me.loading || devices.loading ? <LoadingBlock rows={2} /> : null}
-      {me.offline || devices.offline ? (
-        <ErrorState offline message="You are offline. Your profile is loaded from cache." onRetry={() => {
-          me.reload();
-          devices.reload();
-        }} />
-      ) : null}
     </View>
   );
 }

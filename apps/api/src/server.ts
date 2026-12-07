@@ -1,7 +1,7 @@
 import { createPgDb, migratePgDb } from '@hushh/database';
-import { buildApp, loadEnv } from './app.js';
-import { LocalMediaStore, S3MediaStore } from './lib/storage.js';
-import { FcmPushSender } from './lib/push.js';
+import { buildApp, loadEnv } from './app';
+import { LocalMediaStore, S3MediaStore } from './lib/storage';
+import { FcmPushSender } from './lib/push';
 
 /**
  * Production entrypoint. Listens on 0.0.0.0:PORT and shuts down gracefully.

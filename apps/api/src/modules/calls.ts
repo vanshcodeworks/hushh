@@ -4,8 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { EndReasonSchema, StartCallRequestSchema, CallEndRequestSchema, CallAnswerRequestSchema } from '@hushh/contracts';
 import { z } from 'zod';
 import { callEvents, calls } from '@hushh/database';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
-import type { RealtimeHub } from '../lib/ws.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
+import type { RealtimeHub } from '../lib/ws';
 
 const RING_TIMEOUT_SECONDS = 30;
 

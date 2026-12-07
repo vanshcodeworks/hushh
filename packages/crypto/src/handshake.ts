@@ -1,7 +1,7 @@
 import { ed25519 } from '@noble/curves/ed25519.js';
-import { encodeFields } from './encoding.js';
-import { fail } from './errors.js';
-import type { ContactKeyResolver, WebCryptoKeyStore } from './types.js';
+import { encodeFields } from './encoding';
+import { fail } from './errors';
+import type { ContactKeyResolver, WebCryptoKeyStore } from './types';
 
 /** Domain-separated payload: a signature from one device/context cannot be replayed in another. */
 export function callHandshakePayload(deviceId: string, payload: Uint8Array): Uint8Array {

@@ -5,16 +5,10 @@
  * changed" instead of silently accepting it.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  ContactAvatar,
-  EmptyState,
-  ErrorState,
-  PermissionScreen,
-  HushButton,
-} from '~/components';
+import { ContactAvatar, EmptyState, PermissionScreen, HushButton } from '~/components';
 import { useTheme } from '~/theme';
 import { LoadingBlock, NoticeBanner, routeParam } from '../_layout';
 import { requestContact, verifyContact, listContacts } from '~/services/contacts';

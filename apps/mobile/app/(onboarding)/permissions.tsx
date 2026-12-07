@@ -61,6 +61,7 @@ export default function PermissionsRoute(): React.ReactElement {
 
   const finish = async (): Promise<void> => {
     await setOnboardingComplete();
+    notifyOnboardingComplete();
     router.replace('/(main)/home');
   };
 

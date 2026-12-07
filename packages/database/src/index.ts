@@ -30,4 +30,4 @@ function migrationsFolder(): string {
   return fileURLToPath(new URL('../drizzle', import.meta.url));
 }
 
-export * from './schema.js';
+export * from './schema';

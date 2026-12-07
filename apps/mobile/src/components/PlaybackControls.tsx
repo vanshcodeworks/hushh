@@ -2,8 +2,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '~/theme';
-import { Waveform } from './Waveform.js';
-import { formatDuration } from './DurationLabel.js';
+import { Waveform } from './Waveform';
+import { formatDuration } from './DurationLabel';
 
 export interface PlaybackControlsProps {
   playing: boolean;

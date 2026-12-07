@@ -3,11 +3,11 @@ import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { sha1 } from '@noble/hashes/sha1.js';
 import type { CryptoAdapter, DeviceBundle, EncryptedEnvelope, TrustQrPayload } from '@hushh/contracts';
-import { concat, fromBase64, toBase64, utf8 } from './base64.js';
-import { decryptVoice, encryptVoice } from './envelope.js';
-import { createIdentity, destroyIdentity, getPublicBundle } from './identity.js';
-import { fingerprintOf } from './identity.js';
-import type { KeyStore } from './keystore.js';
+import { concat, fromBase64, toBase64, utf8 } from './base64';
+import { decryptVoice, encryptVoice } from './envelope';
+import { createIdentity, destroyIdentity, getPublicBundle } from './identity';
+import { fingerprintOf } from './identity';
+import type { KeyStore } from './keystore';
 
 /**
  * Crypto adapter implementing the application-level envelope described in

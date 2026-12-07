@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { devices } from '@hushh/database';
-import { forbidden } from './lib/errors.js';
+import { forbidden } from './lib/errors';
 
 export async function activeDevice(request: FastifyRequest) {
   const rows = await request.server.db

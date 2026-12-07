@@ -2,8 +2,8 @@ import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { randomBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import type { DeviceBundle } from '@hushh/contracts';
-import { concat, toBase64, toHex } from './base64.js';
-import type { DeviceKeyMaterial, KeyStore } from './keystore.js';
+import { concat, toBase64, toHex } from './base64';
+import type { DeviceKeyMaterial, KeyStore } from './keystore';
 
 const DEFAULT_ONE_TIME_PREKEYS = 8;
 

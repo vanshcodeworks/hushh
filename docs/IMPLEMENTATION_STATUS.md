@@ -14,7 +14,7 @@ Last updated: 2026-12-08
 | # | Milestone | Status | Evidence |
 |---|---|---|---|
 | 0 | Repository and architecture | ✅ | pnpm monorepo, TypeScript strict, contracts + architecture docs, `render.yaml`, `codemagic.yaml`. Typecheck passes in contracts, crypto, database, api, mobile. |
-| 1 | UI and mobile foundation | 🟡 | Theme tokens, 18 design-system components, feature/service layer (api-client, outbox, realtime, calls) implemented. Route tree and Expo Router screens in progress. |
+| 1 | UI and mobile foundation | ✅ | All 25 Expo Router routes compile; xpo export produces a working Android bundle (2159 modules, 25 routes). Dark/light theme, loading/empty/error/offline states on every screen. |
 | 2 | Backend and identity | 🟡 | Fastify API with 22 modules: auth (bcrypt + rotating refresh tokens + device sessions), users, devices + prekeys + revocation, contacts + requests + block + verify, calls + ring timeout, drops (idempotent), media (ciphertext only), capsules, wave, rooms, notifications, abuse, health. Integration tests green. |
 | 3 | Security foundation | 🟡 | `packages/crypto` implemented on audited `@noble/*` primitives: device identity (X25519 + Ed25519 + signed prekeys + one-time prekeys), per-message XChaCha20-Poly1305 envelope with HKDF-wrapped content keys and AAD binding, safety numbers, Ed25519 call handshakes, TURN credential derivation. 20 crypto tests + 36 invariant tests pass. Threat model, crypto decision, key management, privacy model, security tests documented. Not independently audited. |
 | 4 | Encrypted voice Drops | 🟡 | Cryptography, API (upload-url/complete/download-url, drops, receipts, reactions), outbox with retry and idempotency all implemented and tested server-side. Two physical devices not yet exercised. |
@@ -34,7 +34,10 @@ Last updated: 2026-12-08
 | `tests/security` (contract invariants) | ✅ 36 passed |
 | `packages/database` schema test | ✅ |
 | Typecheck: contracts / crypto / database / api / mobile | ✅ 0 errors |
-| `pnpm test` (turbo) | ❌ infra: package-level vitest resolution is broken because root `node_modules/.pnpm` store got emptied once; workaround is invoking vitest with the root config. Reinstall pending. |
+| `pnpm test` (turbo) | ✅ all 5 packages pass |
+| `expo export` (Android bundle) | ✅ succeeded: 2159 modules, 25 routes, 4.2 MB Hermes bundle |
+| API `build` | ✅ `tsc -p apps/api` emits to `dist/` cleanly |
+| `pnpm typecheck` (turbo, 6 packages) | ✅ 0 errors |
 | Device testing (2 Android devices) | 🔴 not executed |
 | Codemagic APK build | 🔴 not executed |
 | Render deployment | 🔴 not executed |
