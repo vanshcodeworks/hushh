@@ -152,7 +152,11 @@ export default function ConversationRoute(): React.ReactElement {
       const permission = await Audio.requestRecordingPermissionsAsync();
       if (!permission.granted) {
         setMicBlocked(!permission.canAskAgain);
-        setNotice('Microphone access is required to record a Drop.');
+        setNotice(
+          permission.canAskAgain
+            ? 'Microphone access is required to record a Drop.'
+            : 'Microphone access is blocked in system settings. Open HUSHH settings to change it.',
+        );
         return;
       }
       samples.current = [];
@@ -360,6 +364,12 @@ export default function ConversationRoute(): React.ReactElement {
 
       <View style={styles.recorder}>
         <PrivacyIndicator visible={voiceState === 'recording' || voiceState === 'locked'} label="recording drop" />
+        {micBlocked ? (
+          <NoticeBanner
+            tone="warn"
+            text="Microphone access is blocked in system settings. Open HUSHH settings to change it; recording stays disabled until you do."
+          />
+        ) : null}
         <RecordingIndicator visible={voiceState !== 'idle'} durationMs={durationMs} levels={levels} />
         <VoiceButton
           state={voiceState}

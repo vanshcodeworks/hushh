@@ -3,7 +3,7 @@
  * with the `qrcode` package and renders the module matrix with react-native-svg.
  * The payload is shown as text too, so it can be read out loud.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Rect } from 'react-native-svg';
