@@ -12,6 +12,8 @@ export interface CryptoAdapter {
   destroyDeviceIdentity(deviceId: string): Promise<void>;
   /** Load the current local device id. */
   currentDeviceId(): Promise<string>;
+  /** Public bundle for the local device (identity + signing + prekey material). */
+  localBundle(): Promise<DeviceBundle>;
   /** Encrypt voice bytes for a set of recipient device bundles. */
   encryptVoice(plaintext: Uint8Array, recipients: DeviceBundle[]): Promise<EncryptedEnvelope>;
   /** Decrypt an envelope whose wrapped key is addressed to the local device. */

@@ -5,11 +5,9 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LoadingBlock } from './_layout';
-import { isOnboardingComplete } from './_layout';
+import { LoadingBlock, isOnboardingComplete } from './_layout';
 import { useTheme } from '~/theme';
-import { hydrateTokens } from '~/services/token-store';
-import { getAccessToken } from '~/services/token-store';
+import { getAccessToken, hydrateTokens } from '~/services/token-store';
 
 export default function IndexRoute(): React.ReactElement {
   const theme = useTheme();

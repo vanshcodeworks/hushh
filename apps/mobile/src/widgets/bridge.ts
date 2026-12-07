@@ -74,6 +74,9 @@ export const WIDGET_DEEP_LINKS = {
   call: (contactId: string) => `hushh://call/${contactId}`,
 } as const;
 
+/** Inbox without a selected Drop: opens the inbox and picks the latest one. */
+export const WIDGET_INBOX_LINK = 'hushh://widget/play';
+
 export type WidgetLink = string;
 
 export interface WidgetInteraction {
@@ -120,6 +123,10 @@ function parseId(raw: string): string | null {
 /**
  * Map a `target` to a deep link. Returns null for targets this build does not handle, so an
  * unknown button press is ignored instead of opening a bogus route.
+ *
+ * `record`, `play` and `reply` may arrive bare (a button rendered without a selected
+ * contact or message) and open the generic screen; `cancel`/`send` never navigate, they
+ * only reset widget-local state.
  */
 export function deepLinkForTarget(target: string): WidgetLink | null {
   if (typeof target !== 'string' || target.length === 0) return null;
@@ -130,15 +137,24 @@ export function deepLinkForTarget(target: string): WidgetLink | null {
   }
   if (target.startsWith('drop:')) {
     const contactId = parseId(target.slice('drop:'.length));
+    // A Drop is a recorded message: the same route the plain `record` target uses.
     return contactId ? WIDGET_DEEP_LINKS.record(contactId) : null;
+  }
+  if (target.startsWith('reply:')) {
+    const messageId = parseId(target.slice('reply:'.length));
+    return messageId ? WIDGET_DEEP_LINKS.reply(messageId) : null;
+  }
+  if (target.startsWith('play:')) {
+    const messageId = parseId(target.slice('play:'.length));
+    return messageId ? WIDGET_DEEP_LINKS.play(messageId) : null;
   }
   switch (target) {
     case WIDGET_TARGETS.record:
+      return WIDGET_DEEP_LINKS.record('');
+    case WIDGET_TARGETS.play:
+      return WIDGET_INBOX_LINK;
     case WIDGET_TARGETS.reply:
-      return null; // need a contact/message id, which lives in the snapshot props.
-    case WIDGET_TARGETS.cancel:
-    case WIDGET_TARGETS.send:
-      return null; // handled in-widget; no app navigation is needed.
+      return WIDGET_DEEP_LINKS.reply('');
     default:
       return null;
   }

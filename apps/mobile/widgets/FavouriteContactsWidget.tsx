@@ -146,6 +146,7 @@ const FavouriteContactsWidget = (props: FavouritesWidgetProps) => {
                         </Text>
                       </Column>
                       <ActionButton
+                        target={`call:${item.id}`}
                         onClick={() => ({})}
                         colors={{ containerColor: colors.accent, contentColor: '#0E1015' }}
                         modifiers={[height(34), width(actionWidth)]}>
@@ -153,6 +154,7 @@ const FavouriteContactsWidget = (props: FavouritesWidgetProps) => {
                       </ActionButton>
                       <Spacer modifiers={[width(6)]} />
                       <ActionButton
+                        target={`drop:${item.id}`}
                         onClick={() => ({})}
                         colors={{ containerColor: colors.surface, contentColor: colors.secondary }}
                         modifiers={[height(34), width(actionWidth)]}>

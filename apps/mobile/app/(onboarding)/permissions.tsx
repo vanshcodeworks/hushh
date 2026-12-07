@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router';
 import * as Audio from 'expo-audio';
 import { HushButton, PermissionScreen } from '~/components';
 import { useTheme } from '~/theme';
-import { setOnboardingComplete } from '../_layout';
+import { notifyOnboardingComplete, setOnboardingComplete } from '../_layout';
 import { requestPushPermission, registerPushToken } from '~/services/notifications';
 import { errorMessage } from '~/services/api-client';
 

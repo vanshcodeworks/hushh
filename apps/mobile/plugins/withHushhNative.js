@@ -1,33 +1,42 @@
 /**
  * Config plugin for the HUSHH native Android integration.
  *
- * Supplies the manifest entries the Kotlin module in
- * apps/mobile/modules/hushh-native needs:
- *   - foreground service declarations (microphone recording + media playback)
- *   - RECORD_AUDIO and MODIFY_AUDIO_SETTINGS permissions
- *
- * The manifest mutation is a pure function (`mutateManifest`) so it can be unit
- * tested without running Expo prebuild, and it is idempotent: entries that are
- * already present are never duplicated.
- *
  * Registered in apps/mobile/app.config.ts as:
  *   ['./plugins/withHushhNative.js', { enableKeystore: true, enableAudioBridge: true }]
  *
- * `enableKeystore` (default true)
- *   Verifies at prebuild time that the local Expo module `modules/hushh-native` exists
- *   and declares `io.hushh.native.HushhNativeModule`. Expo autolinking discovers local
- *   modules by scanning `<projectRoot>/modules`, so nothing is written into
- *   `settings.gradle`. Failing here surfaces a missing module before a build instead of
- *   at the moment onboarding tries to create a device identity.
+ * What it contributes to `AndroidManifest.xml`, all idempotently:
  *
- * `enableAudioBridge` (default true)
- *   Declares the permissions the recording/playback foreground services need:
- *   WAKE_LOCK, MODIFY_AUDIO_SETTINGS, RECORD_AUDIO, plus the FOREGROUND_SERVICE*
- *   permissions that Android 14+ requires for `foregroundServiceType` to be granted.
+ *   - `io.hushh.native.RecordingService`  with `foregroundServiceType="microphone"`
+ *   - `io.hushh.native.PlaybackService`   with `foregroundServiceType="mediaPlayback"`
+ *   - `android.permission.RECORD_AUDIO`
+ *   - `android.permission.MODIFY_AUDIO_SETTINGS`
+ *
+ * Props:
+ *
+ *   enableKeystore (default true)
+ *     At prebuild, verify that the local Expo module `modules/hushh-native` exists and
+ *     declares `io.hushh.native.HushhNativeModule`. Expo autolinking finds local modules
+ *     by scanning `<projectRoot>/modules`, so nothing is written into `settings.gradle`.
+ *     Failing here surfaces a missing module before a build, instead of at the moment
+ *     onboarding tries to create a device identity. A missing module is a hard error:
+ *     an app without it cannot wrap a seed, so device identity creation would throw.
+ *
+ *   enableAudioBridge (default true)
+ *     Add `WAKE_LOCK` and the `FOREGROUND_SERVICE*` permissions. Android 14+ refuses to
+ *     grant a `foregroundServiceType` when the matching permission is absent, so these
+ *     are required for the services above to start.
+ *
+ * The manifest mutation is a pure function (`mutateManifest`), so it can be unit tested
+ * without running `expo prebuild`.
  *
  * Deep links (`hushh://widget/record/:contactId`, `hushh://widget/play/:messageId`,
  * `hushh://call/:contactId`) come from the `android.intentFilters` entry already in
  * app.config.ts. This plugin does not touch them, so there is a single source of truth.
+ *
+ * The Kotlin classes referenced by the `<service>` entries do not exist yet; see
+ * `docs/architecture/ANDROID_NATIVE_ARCHITECTURE.md` > "Recording and playback
+ * foreground-service plan". A manifest entry for a missing class does not block
+ * installation, so this is safe to declare ahead of the classes landing.
  */
 
 const fs = require('fs');
@@ -48,12 +57,12 @@ const AUDIO_BRIDGE_PERMISSIONS = [
 
 const SERVICES = [
   {
-    name: 'io.hushh.native.RecordingService',
+    'android:name': 'io.hushh.native.RecordingService',
     'android:exported': 'false',
     'android:foregroundServiceType': 'microphone',
   },
   {
-    name: 'io.hushh.native.PlaybackService',
+    'android:name': 'io.hushh.native.PlaybackService',
     'android:exported': 'false',
     'android:foregroundServiceType': 'mediaPlayback',
   },
@@ -63,8 +72,36 @@ const MODULE_DIRECTORY = 'modules/hushh-native';
 const MODULE_CONFIG_FILE = 'expo-module.config.json';
 const MODULE_CLASS = 'io.hushh.native.HushhNativeModule';
 
+/**
+ * Reads a manifest entry's class name.
+ *
+ * Accepts two shapes so a partially-written entry is merged instead of duplicated:
+ * the canonical `$['android:name']` and a stray literal that still carries the
+ * `android:name="…"` quoting.
+ * @param {Record<string, any> | undefined} entry
+ * @returns {string}
+ */
 function serviceName(entry) {
-  return entry?.$?.['android:name'] ?? entry?.name ?? '';
+  const raw = (entry && entry.$ && entry.$['android:name']) || '';
+  const quoted = /^android:name=["']?([^"']*)["']?$/.exec(raw.trim());
+  return quoted ? quoted[1].trim() : raw.trim();
+}
+
+/**
+ * Merges missing attributes into an existing entry and returns it, or pushes a new one.
+ * Idempotent and self-healing: an entry that is present but missing
+ * `android:foregroundServiceType` is upgraded in place rather than duplicated.
+ * @param {Array<Record<string, any>>} services
+ * @param {Record<string, any>} service
+ */
+function upsertService(services, service) {
+  const name = service['android:name'];
+  const existing = services.find((item) => serviceName(item) === name);
+  if (existing) {
+    existing.$ = { ...(existing.$ || {}), ...service };
+    return;
+  }
+  services.push({ $: { ...service } });
 }
 
 /**
@@ -88,8 +125,7 @@ function mutateManifest(manifest) {
   const application = Array.isArray(manifest.application) ? manifest.application[0] : {};
   const services = Array.isArray(application.service) ? application.service : [];
   for (const service of SERVICES) {
-    const exists = services.some((item) => serviceName(item) === service.name);
-    if (!exists) services.push({ $: service });
+    upsertService(services, service);
   }
   application.service = services;
   manifest.application = [application];
@@ -157,8 +193,10 @@ module.exports = function withHushhNative(config, props = {}) {
 
   const { withAndroidManifest } = require('expo/config-plugins');
   return withAndroidManifest(config, (cfg) => {
-    const manifest = cfg.modResults && cfg.modResults.manifest;
-    if (!manifest) return cfg;
+    const modResults = cfg.modResults || (cfg.modResults = {});
+    // Tolerate a caller that hands us a bare modResults (scripts, tests): the mutation
+    // is pure, so it is safe to materialize an empty manifest and fill it in.
+    const manifest = modResults.manifest || (modResults.manifest = {});
     mutateManifest(manifest);
     if (enableAudioBridge) mutateAudioBridgePermissions(manifest);
     return cfg;

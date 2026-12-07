@@ -2,27 +2,21 @@
  * Root layout: providers, status bar, notification handler, deep links and the
  * auth gate for every route in the app.
  *
- * Shared route helpers (`useResource`, `AsyncBody`, `ScreenFrame`, `NoticeBanner`,
+ * Shared route helpers (`useResource`, `AsyncBody`, `LoadingBlock`, `NoticeBanner`,
  * `unavailableMessage`) are exported from this file so that every screen renders
  * the same loading / offline / error / empty states and the same honest
  * "not available yet" copy without duplicating code in each route file.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
+import * as Network from 'expo-network';
 import { stateOf } from '@hushh/config';
 import type { FeatureFlag } from '@hushh/contracts';
 import { EmptyState, ErrorState, LoadingSkeleton } from '~/components';
@@ -81,6 +75,16 @@ export function useOnline(): boolean {
   return online;
 }
 
+/** Real expo-network state, for screens that let the user inspect it. */
+export async function describeNetwork(): Promise<string> {
+  try {
+    const state = await Network.getNetworkStateAsync();
+    return `connected ${state.isConnected === true} · internet reachable ${state.isInternetReachable !== false} · ${state.type}`;
+  } catch {
+    return 'network state unavailable';
+  }
+}
+
 export interface Resource<T> {
   loading: boolean;
   error: string | null;
@@ -130,67 +134,6 @@ export function LoadingBlock({ rows = 3 }: { rows?: number }): React.ReactElemen
   );
 }
 
-export interface ScreenFrameProps {
-  title: string;
-  subtitle?: string;
-  right?: React.ReactNode;
-  children: React.ReactNode;
-  scroll?: boolean;
-  contentStyle?: StyleProp<ViewStyle>;
-}
-
-/** Themed background, safe-area padding and a single header row per screen. */
-export function ScreenFrame({
-  title,
-  subtitle,
-  right,
-  children,
-  scroll = true,
-  contentStyle,
-}: ScreenFrameProps): React.ReactElement {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
-  const header = (
-    <View style={styles.header}>
-      <View style={styles.headerText}>
-        <Text
-          allowFontScaling
-          accessibilityRole="header"
-          style={{ ...theme.typography.title, color: theme.colors.textPrimary }}
-        >
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            {subtitle}
-          </Text>
-        ) : null}
-      </View>
-      {right}
-    </View>
-  );
-
-  const body = scroll ? (
-    <ScrollView
-      contentContainerStyle={[styles.scrollContent, contentStyle]}
-      keyboardShouldPersistTaps="handled"
-    >
-      {children}
-    </ScrollView>
-  ) : (
-    <View style={[styles.plainContent, contentStyle]}>{children}</View>
-  );
-
-  return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
-      <View style={styles.headerRow}>{header}</View>
-      {body}
-      <View style={{ height: insets.bottom }} />
-    </View>
-  );
-}
-
 export interface AsyncBodyProps<T> {
   resource: Resource<T>;
   children: (data: T) => React.ReactNode;
@@ -227,6 +170,20 @@ export function AsyncBody<T>({
 /** Honest copy for anything that is not shipped yet. Never a dead button. */
 export function unavailableMessage(flag: FeatureFlag, feature: string): string {
   return `${feature} is not available yet. Rollout state for ${flag}: ${stateOf(flag)}.`;
+}
+
+/**
+ * True only when @hushh/crypto exposes an adapter. Everything that touches
+ * plaintext audio (recording, capsules, waves) depends on this, so screens ask
+ * rather than assume.
+ */
+export function isCryptoAvailable(): boolean {
+  try {
+    getCryptoAdapter();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function NoticeBanner({
@@ -337,6 +294,16 @@ interface AuthState {
   unlocked: boolean;
 }
 
+const onboardingListeners = new Set<() => void>();
+
+/**
+ * Called by the last onboarding step. Without this the auth gate would keep the
+ * onboarding stack open even though onboarding is finished.
+ */
+export function notifyOnboardingComplete(): void {
+  for (const listener of onboardingListeners) listener();
+}
+
 function useAuthState(): AuthState {
   const [state, setState] = useState<AuthState>({
     ready: false,
@@ -344,27 +311,41 @@ function useAuthState(): AuthState {
     onboarded: false,
     unlocked: false,
   });
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    void hydrateTokens();
+  }, []);
 
   useEffect(() => {
     let alive = true;
     void (async () => {
-      await hydrateTokens();
-      if (!alive) return;
       const onboarded = await isOnboardingComplete();
       if (!alive) return;
       const authed = Boolean(getAccessToken());
-      setState({ ready: true, authed, onboarded, unlocked: authed && onboarded });
+      if (alive) setState({ ready: true, authed, onboarded, unlocked: authed && onboarded });
     })();
+    return () => {
+      alive = false;
+    };
+  }, [revision]);
 
+  useEffect(() => {
+    const listener = (): void => setRevision((value) => value + 1);
+    onboardingListeners.add(listener);
+    return () => {
+      onboardingListeners.delete(listener);
+    };
+  }, []);
+
+  useEffect(() => {
     const unsubscribeTokens = subscribeTokens(() => {
       setState((current) => ({ ...current, authed: Boolean(getAccessToken()) }));
     });
     const unsubscribeAuthLost = onAuthLost(() => {
       setState((current) => ({ ...current, authed: false }));
     });
-
     return () => {
-      alive = false;
       unsubscribeTokens();
       unsubscribeAuthLost();
     };
@@ -484,12 +465,6 @@ export async function isOnboardingComplete(): Promise<boolean> {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   gate: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  screen: { flex: 1 },
-  headerRow: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
-  header: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  headerText: { flex: 1, gap: 2 },
-  scrollContent: { padding: 20, gap: 16, flexGrow: 1 },
-  plainContent: { flex: 1, padding: 20, gap: 16 },
   loading: { gap: 12, padding: 20 },
   notice: { borderWidth: 1, borderRadius: 16, padding: 12 },
 });
