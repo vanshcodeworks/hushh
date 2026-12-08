@@ -7,6 +7,9 @@
  * the same loading / offline / error / empty states and the same honest
  * "not available yet" copy without duplicating code in each route file.
  */
+// Must be first: Hermes has no WebCrypto global; @hushh/crypto (via @noble/*)
+// needs crypto.getRandomValues for key generation or account creation throws.
+import 'react-native-get-random-values';
 import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
