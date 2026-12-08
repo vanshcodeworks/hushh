@@ -111,8 +111,8 @@ function ThreadBubble({
         styles.bubble,
         {
           alignSelf: outgoing ? 'flex-end' : 'flex-start',
-          borderColor: unread ? theme.colors.accent : theme.colors.border,
-          backgroundColor: outgoing ? theme.colors.elevated : theme.colors.surface,
+          borderColor: unread ? theme.colors.primary : theme.colors.outlineVariant,
+          backgroundColor: outgoing ? theme.colors.surfaceElevated : theme.colors.surface,
         },
       ]}
     >
@@ -140,17 +140,17 @@ function ThreadBubble({
       <View style={styles.bubbleMeta}>
         <DurationLabel durationMs={message.durationMs} />
         {outgoing ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             encrypted for the recipient
           </Text>
         ) : null}
         {!outgoing && message.playOnce ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             play once
           </Text>
         ) : null}
         {playback.playing || playback.phase === 'paused' ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             {formatDuration(playback.positionMs)} / {formatDuration(playback.durationMs)}
           </Text>
         ) : null}
@@ -159,8 +159,8 @@ function ThreadBubble({
             allowFontScaling
             numberOfLines={2}
             style={{
-              ...theme.typography.caption,
-              color: playback.phase === 'error' ? theme.colors.danger : theme.colors.textSecondary,
+              ...theme.typography['mono-sm'],
+              color: playback.phase === 'error' ? theme.colors.error : theme.colors.onSurfaceVariant,
             }}
           >
             {status}
@@ -173,12 +173,12 @@ function ThreadBubble({
             onPress={() => playback.retry()}
             style={styles.retry}
           >
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.primary }}>
               retry
             </Text>
           </Pressable>
         ) : null}
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
           {new Date(message.createdAt).toLocaleTimeString()}
           {unread ? ' · new' : ''}
         </Text>
@@ -374,7 +374,7 @@ export default function ConversationRoute(): React.ReactElement {
   const header = (
     <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityLabel="back" onPress={() => router.back()} style={styles.back}>
-        <View style={[styles.backChevron, { borderColor: theme.colors.textSecondary }]} />
+        <View style={[styles.backChevron, { borderColor: theme.colors.onSurfaceVariant }]} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`open ${peer?.displayName ?? 'contact'}`} onPress={openContact} style={styles.headerMain}>
         <ContactAvatar
@@ -384,10 +384,10 @@ export default function ConversationRoute(): React.ReactElement {
           verified={peer?.verified ?? false}
         />
         <View style={styles.headerText}>
-          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-lg'], color: theme.colors.onBackground }}>
             {peer?.displayName ?? 'resolving…'}
           </Text>
-          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             {peer ? (peer.fingerprintChanged ? 'identity changed — verify again' : '@' + peer.username) : ' '}
           </Text>
         </View>
@@ -489,7 +489,7 @@ export default function ConversationRoute(): React.ReactElement {
           onCancel={cancelRecording}
         />
         {sending ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             encrypting and queueing…
           </Text>
         ) : null}

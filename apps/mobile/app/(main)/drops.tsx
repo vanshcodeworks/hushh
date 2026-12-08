@@ -108,7 +108,7 @@ export default function DropsRoute(): React.ReactElement {
       <Text
         allowFontScaling
         accessibilityRole="header"
-        style={{ ...theme.typography.title, color: theme.colors.textPrimary, paddingTop: 8 }}
+        style={{ ...theme.typography['headline-lg'], color: theme.colors.onBackground, paddingTop: 8 }}
       >
         drops
       </Text>
@@ -124,16 +124,16 @@ export default function DropsRoute(): React.ReactElement {
             style={[
               styles.segmentItem,
               {
-                backgroundColor: direction === option ? theme.colors.accent : theme.colors.surface,
-                borderColor: theme.colors.border,
+                backgroundColor: direction === option ? theme.colors.primary : theme.colors.surface,
+                borderColor: theme.colors.outlineVariant,
               },
             ]}
           >
             <Text
               allowFontScaling
               style={{
-                ...theme.typography.label,
-                color: direction === option ? theme.colors.background : theme.colors.textSecondary,
+                ...theme.typography['label-lg'],
+                color: direction === option ? theme.colors.background : theme.colors.onSurfaceVariant,
               }}
             >
               {option}
@@ -146,10 +146,10 @@ export default function DropsRoute(): React.ReactElement {
       <TextInput
         accessibilityLabel="search drops"
         placeholder="search by contact or duration"
-        placeholderTextColor={theme.colors.textSecondary}
+        placeholderTextColor={theme.colors.onSurfaceVariant}
         value={query}
         onChangeText={setQuery}
-        style={[styles.search, { borderColor: theme.colors.border, color: theme.colors.textPrimary, backgroundColor: theme.colors.surface }]}
+        style={[styles.search, { borderColor: theme.colors.outlineVariant, color: theme.colors.onSurface, backgroundColor: theme.colors.surface }]}
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
@@ -274,7 +274,7 @@ function DropRow({
       style={[
         styles.card,
         {
-          borderColor: unread ? theme.colors.accent : theme.colors.border,
+          borderColor: unread ? theme.colors.primary : theme.colors.outlineVariant,
           backgroundColor: theme.colors.surface,
         },
       ]}
@@ -282,16 +282,16 @@ function DropRow({
       <View style={styles.cardHeader}>
         <ContactAvatar displayName={displayName} size={40} verified={verified} />
         <View style={styles.cardHeaderText}>
-          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
             {outgoing ? 'to ' + displayName : displayName}
           </Text>
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             {new Date(message.createdAt).toLocaleString()} · {message.kind}
             {message.playOnce ? ' · play once' : ''}
             {message.expiresAt ? ' · expires' : ''}
           </Text>
         </View>
-        {unread ? <View style={[styles.unreadDot, { backgroundColor: theme.colors.accent }]} /> : null}
+        {unread ? <View style={[styles.unreadDot, { backgroundColor: theme.colors.primary }]} /> : null}
       </View>
 
       {playable ? (
@@ -317,16 +317,16 @@ function DropRow({
 
       <View style={styles.cardFooter}>
         <DurationLabel durationMs={message.durationMs} />
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
           {outgoing ? (message.deliveredAt ? 'delivered' : 'sent') : message.readAt ? 'read' : message.deliveredAt ? 'delivered' : 'new'}
         </Text>
         {playback.playing || playback.phase === 'paused' ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             {formatDuration(playback.positionMs)} / {formatDuration(playback.durationMs)}
           </Text>
         ) : null}
         {outgoing ? (
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             encrypted for the recipient
           </Text>
         ) : null}
@@ -335,9 +335,9 @@ function DropRow({
             allowFontScaling
             numberOfLines={2}
             style={{
-              ...theme.typography.caption,
+              ...theme.typography['mono-sm'],
               flex: 1,
-              color: playback.phase === 'error' ? theme.colors.danger : theme.colors.textSecondary,
+              color: playback.phase === 'error' ? theme.colors.error : theme.colors.onSurfaceVariant,
             }}
           >
             {status}
@@ -350,7 +350,7 @@ function DropRow({
             onPress={() => playback.retry()}
             style={styles.retry}
           >
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.primary }}>
               retry
             </Text>
           </Pressable>
@@ -361,7 +361,7 @@ function DropRow({
           onPress={onReply}
           style={styles.reply}
         >
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.primary }}>
             reply
           </Text>
         </Pressable>
@@ -389,14 +389,14 @@ function FilterChip({
       style={[
         styles.chip,
         {
-          backgroundColor: active ? theme.colors.accent : theme.colors.surface,
-          borderColor: active ? theme.colors.accent : theme.colors.border,
+          backgroundColor: active ? theme.colors.primary : theme.colors.surface,
+          borderColor: active ? theme.colors.primary : theme.colors.outlineVariant,
         },
       ]}
     >
       <Text
         allowFontScaling
-        style={{ ...theme.typography.caption, color: active ? theme.colors.background : theme.colors.textSecondary }}
+        style={{ ...theme.typography['mono-sm'], color: active ? theme.colors.background : theme.colors.onSurfaceVariant }}
       >
         {label}
       </Text>
