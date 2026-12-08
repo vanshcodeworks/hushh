@@ -85,7 +85,9 @@ export async function loadUser(app: FastifyInstance, userId: string) {
     status: user.status,
     availability: user.availability,
     avatarUrl: user.avatarUrl,
-    privacy: privacy[0],
+    // PrivacySettingSchema is all-defaults, so a missing row parses to the
+    // documented defaults instead of failing the whole UserSelf response.
+    privacy: privacy[0] ?? {},
     identityFingerprint: identity[0]?.fingerprint ?? '',
     createdAt: user.createdAt.toISOString(),
     devices: deviceList.map((d) => ({

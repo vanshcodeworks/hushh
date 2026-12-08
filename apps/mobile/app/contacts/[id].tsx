@@ -18,6 +18,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { isEnabled, stateOf } from '@hushh/config';
 import type { Contact } from '@hushh/contracts';
@@ -410,6 +411,7 @@ function Card({
 
 export default function ContactRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams();
   const contactId = routeParam(params.id);
@@ -463,7 +465,7 @@ export default function ContactRoute(): React.ReactElement {
 
   if (contacts.loading || me.loading) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         <Skeleton height={132} />
         <Skeleton />
         <Skeleton />
@@ -473,7 +475,7 @@ export default function ContactRoute(): React.ReactElement {
 
   if (contacts.offline || me.offline) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         <StateCard
           tone="error"
           title="offline"
@@ -490,7 +492,7 @@ export default function ContactRoute(): React.ReactElement {
 
   if (!contact) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         <StateCard
           title="contact not found"
           message="This contact is not in your circle on this device."
@@ -508,7 +510,7 @@ export default function ContactRoute(): React.ReactElement {
       : 'unverified';
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <View style={styles.header}>
         <IconCircle icon="chevron-left" label="back" tone="neutral" onPress={() => router.back()} />
         <Text
@@ -621,7 +623,12 @@ export default function ContactRoute(): React.ReactElement {
             label="Mark verified"
             accessibilityLabel={`mark ${contact.displayName} verified using the fingerprint shown above`}
             disabled={busy || !contact.fingerprint}
-            onPress={() => void run(() => verifyContact(contact.id, { fingerprint: contact.fingerprint ?? '' }))}
+            onPress={() =>
+              void run(async () => {
+                const result = await verifyContact(contact.userId, { fingerprint: contact.fingerprint ?? '' });
+                if (!result.verified) setNotice('That fingerprint does not match the server identity for this contact.');
+              })
+            }
             flex
           />
         </View>
@@ -640,7 +647,7 @@ export default function ContactRoute(): React.ReactElement {
             tone="danger"
             accessibilityLabel={contact.isBlocked ? `unblock ${contact.displayName}` : `block ${contact.displayName}`}
             disabled={busy}
-            onPress={() => void run(() => setBlocked(contact.id, !contact.isBlocked))}
+            onPress={() => void run(() => setBlocked(contact.userId, !contact.isBlocked))}
             flex
           />
         </View>

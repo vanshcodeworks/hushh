@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { RegisterPushDeviceRequestSchema, PushPayloadSchema } from '@hushh/contracts';
 import { notificationDevices } from '@hushh/database';
@@ -22,9 +22,14 @@ export function registerNotifications(app: FastifyInstance): void {
     { preHandler: [app.authenticate] },
     async (request, reply) => {
       const params = request.params as { id: string };
+      // The mobile client unregisters by push token, not by row id; accept
+      // either. Only compare against the uuid id column when the value is a
+      // uuid, otherwise Postgres rejects the token as malformed uuid input.
+      const byId = UuidParams.safeParse(params).success ? eq(notificationDevices.id, params.id) : undefined;
+      const byToken = eq(notificationDevices.token, params.id);
       await app.db
         .delete(notificationDevices)
-        .where(eq(notificationDevices.id, params.id));
+        .where(and(eq(notificationDevices.userId, request.auth.sub), byId ? or(byId, byToken) : byToken));
       reply.status(204);
       return undefined;
     },

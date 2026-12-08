@@ -7,6 +7,7 @@
  */
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Rect } from 'react-native-svg';
 import { stateOf } from '@hushh/config';
@@ -361,6 +362,7 @@ function QrImage({ payload }: { payload: string }): React.ReactElement {
 
 export default function QrRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const me = useResource(['me'], getMe);
   const cryptoReady = isCryptoAvailable();
@@ -386,7 +388,7 @@ export default function QrRoute(): React.ReactElement {
   const encoded = payload ? JSON.stringify(payload) : '';
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <View style={styles.header}>
         <IconCircle icon="chevron-left" label="back" tone="neutral" onPress={() => router.back()} />
         <Text

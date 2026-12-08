@@ -18,6 +18,7 @@
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { fireHaptic } from '~/design/haptics';
 import { Icon, type IconName } from '~/design/Icon';
@@ -796,6 +797,7 @@ const FILTERS: readonly { key: Filter; label: string }[] = [
 
 export default function DropsRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const me = useResource(['me'], getMe);
@@ -917,7 +919,7 @@ export default function DropsRoute(): React.ReactElement {
   const filtered = query.trim().length > 0 || filter !== 'all';
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Header: Drops + unread count, and the record action. */}
         <View style={styles.header}>

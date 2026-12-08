@@ -21,6 +21,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { stateOf } from '@hushh/config';
 import type { Capsule, Contact } from '@hushh/contracts';
@@ -487,7 +488,7 @@ function Sheet({
   const theme = useTheme();
   if (!visible) return null;
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.backdropWrap}>
         <Pressable
           accessibilityRole="button"
@@ -590,6 +591,7 @@ const MAX_STEP = { days: 365, hours: 23, minutes: 59 } as const;
 
 export default function CapsulesRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const online = useOnline();
   const capsules = useResource(['capsules'], listCapsules);
@@ -751,7 +753,7 @@ export default function CapsulesRoute(): React.ReactElement {
   const canCompose = cryptoReady && online;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* ---- Header ---- */}
         <View style={styles.header}>

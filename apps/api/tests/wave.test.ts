@@ -134,4 +134,61 @@ describe('wave', () => {
     expect((reacted.json() as { reactionCounts: Record<string, number> }).reactionCounts['🔥']).toBe(1);
     await app.close();
   });
+
+  it('creates a wave without a caption and still satisfies WaveSchema', async () => {
+    const { app } = await createTestApp();
+    const author = await registerUser(app, 'waveauthor3');
+    const viewer = await registerUser(app, 'waveviewer3');
+
+    const req = await app.inject({
+      method: 'POST',
+      url: '/v1/contacts/request',
+      headers: { authorization: `Bearer ${author.accessToken}` },
+      payload: { username: 'waveviewer3' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/v1/contacts/accept',
+      headers: { authorization: `Bearer ${viewer.accessToken}` },
+      payload: { requestId: (req.json() as { id: string }).id },
+    });
+
+    const ciphertext = Buffer.from('opaque-ciphertext');
+    const { createHash, randomUUID } = await import('node:crypto');
+    const checksum = createHash('sha256').update(ciphertext).digest('base64');
+    const upload = await app.inject({
+      method: 'POST',
+      url: '/v1/media/upload-url',
+      headers: { authorization: `Bearer ${author.accessToken}` },
+      payload: { contentType: 'application/octet-stream', sizeBytes: ciphertext.byteLength, checksumSha256: checksum },
+    });
+    const { objectId } = upload.json() as { objectId: string };
+    await app.inject({
+      method: 'PUT',
+      headers: { authorization: `Bearer ${author.accessToken}`, 'content-type': 'application/octet-stream' },
+      payload: ciphertext,
+      query: { objectId },
+      url: `/v1/media/local/${objectId}`,
+    });
+
+    const created = await app.inject({
+      method: 'POST',
+      headers: { authorization: `Bearer ${author.accessToken}` },
+      url: '/v1/wave',
+      payload: {
+        id: randomUUID(),
+        objectId,
+        durationMs: 2000,
+        waveform: [0.1, 0.5, 0.9],
+        recipientIds: [viewer.user.id],
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      },
+    });
+    expect(created.statusCode).toBe(200);
+    // WaveSchema declares caption optional, not nullable; a null caption
+    // used to fail client-side parsing for caption-less waves.
+    expect(WaveSchema.safeParse(created.json()).success).toBe(true);
+    expect((created.json() as { caption?: string }).caption).toBeUndefined();
+    await app.close();
+  });
 });

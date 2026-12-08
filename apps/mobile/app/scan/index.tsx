@@ -8,6 +8,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Icon, fireHaptic, type IconName } from '~/design';
@@ -286,6 +287,7 @@ function parsePayload(raw: string): Record<string, unknown> | null {
 
 export default function ScanRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams();
   const contactId = routeParam(params.contact);
@@ -339,8 +341,17 @@ export default function ScanRoute(): React.ReactElement {
       setBusy(true);
       try {
         if (contact) {
-          await verifyContact(contact.id, { fingerprint: scannedFingerprint, scannedQr: event.data });
+          const result = await verifyContact(contact.userId, { fingerprint: scannedFingerprint, scannedQr: event.data });
           contacts.reload();
+          if (!result.verified) {
+            setOutcome({
+              state: 'changed',
+              message: 'Identity changed. The scanned fingerprint does not match the server identity for this contact.',
+              displayName: contact.displayName,
+              fingerprint: scannedFingerprint,
+            });
+            return;
+          }
           setOutcome({
             state: 'verified',
             message: 'Identity verified against the scanned QR.',
@@ -367,7 +378,7 @@ export default function ScanRoute(): React.ReactElement {
 
   if (!permission) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         <Skeleton height={132} />
       </View>
     );
@@ -375,7 +386,7 @@ export default function ScanRoute(): React.ReactElement {
 
   if (!permission.granted) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         <StateCard
           title="camera access needed"
           message={
@@ -395,7 +406,7 @@ export default function ScanRoute(): React.ReactElement {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <View style={styles.header}>
         <IconCircle icon="chevron-left" label="back" tone="neutral" onPress={() => router.back()} />
         <Text

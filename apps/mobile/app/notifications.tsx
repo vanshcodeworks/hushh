@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import type { RealtimeEvent } from '@hushh/contracts';
 import { Icon, fireHaptic, type IconName } from '~/design';
@@ -327,6 +328,7 @@ function describeEvent(event: RealtimeEvent): string {
 
 export default function NotificationsRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const devices = useResource(['devices'], listDevices);
 
@@ -366,7 +368,7 @@ export default function NotificationsRoute(): React.ReactElement {
   const sorted = useMemo(() => events, [events]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <View style={styles.header}>
         <IconCircle icon="chevron-left" label="back" tone="neutral" onPress={() => router.back()} />
         <Text

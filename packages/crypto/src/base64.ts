@@ -59,13 +59,71 @@ export function fromBase64(value: string): Uint8Array {
   return out;
 }
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+// No module-load TextEncoder/TextDecoder: Hermes builds have thrown on
+// `new TextEncoder()` before any key was generated, so encode/decode by hand
+// (lone surrogates become U+FFFD, exactly like TextEncoder).
 export function utf8(value: string): Uint8Array {
-  return encoder.encode(value);
+  const out: number[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x80) out.push(code);
+    else if (code < 0x800) out.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : -1;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        const cp = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+        i += 1;
+      } else out.push(0xef, 0xbf, 0xbd);
+    } else if (code >= 0xdc00 && code <= 0xdfff) out.push(0xef, 0xbf, 0xbd);
+    else out.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+  }
+  return new Uint8Array(out);
 }
 export function toUtf8(bytes: Uint8Array): string {
-  return decoder.decode(bytes);
+  let out = '';
+  for (let i = 0; i < bytes.length; ) {
+    const lead = bytes[i] as number;
+    if (lead < 0x80) {
+      out += String.fromCharCode(lead);
+      i += 1;
+      continue;
+    }
+    const size = lead > 0xf4 ? 0 : lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 0;
+    if (size === 0) {
+      out += '�';
+      i += 1;
+      continue;
+    }
+    if (i + size > bytes.length) {
+      out += '�';
+      break;
+    }
+    let cp = lead & (size === 4 ? 0x07 : size === 3 ? 0x0f : 0x1f);
+    let valid = true;
+    for (let j = 1; j < size; j += 1) {
+      const cont = bytes[i + j] as number;
+      if (cont < 0x80 || cont > 0xbf) {
+        valid = false;
+        break;
+      }
+      cp = (cp << 6) | (cont & 0x3f);
+    }
+    const min = size === 4 ? 0x10000 : size === 3 ? 0x800 : 0x80;
+    if (!valid || cp < min || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) {
+      out += '�';
+      i += 1;
+      continue;
+    }
+    if (cp > 0xffff) {
+      const v = cp - 0x10000;
+      out += String.fromCharCode(0xd800 + (v >> 10), 0xdc00 + (v & 0x3ff));
+    } else {
+      out += String.fromCharCode(cp);
+    }
+    i += size;
+  }
+  return out;
 }
 
 export function toHex(bytes: Uint8Array): string {

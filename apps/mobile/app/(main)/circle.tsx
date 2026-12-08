@@ -20,6 +20,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { z } from 'zod';
@@ -425,6 +426,7 @@ function presenceLabel(contact: Contact): string {
 
 export default function CircleRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const contacts = useResource(['contacts'], listContacts);
   const requests = useResource(['contact-requests'], loadContactRequests);
@@ -475,7 +477,7 @@ export default function CircleRoute(): React.ReactElement {
     setBusyId(contact.id);
     setNotice(null);
     try {
-      await setBlocked(contact.id, !contact.isBlocked);
+      await setBlocked(contact.userId, !contact.isBlocked);
       contacts.reload();
     } catch (cause) {
       setNotice(errorMessage(cause));
@@ -517,7 +519,7 @@ export default function CircleRoute(): React.ReactElement {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text

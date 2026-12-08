@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
+import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as Network from 'expo-network';
 import { stateOf } from '@hushh/config';
@@ -228,19 +229,43 @@ function routeFromHushhUrl(url: string): string | null {
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
   const [head, action, id] = parts;
-  if (!head || !id) return null;
+  if (!head) return null;
   switch (head.toLowerCase()) {
     case CALL_PATH:
-      return `/call/${encodeURIComponent(id)}`;
+      return id ? `/call/${encodeURIComponent(id)}` : null;
     case DROP_PATH:
-      return `/conversation/${encodeURIComponent(id)}`;
+      return id ? `/conversation/${encodeURIComponent(id)}` : null;
     case 'widget': {
-      // hushh://widget/play/:dropId and hushh://widget/record/:contactId
+      // hushh://widget/play/:dropId and hushh://widget/record/:contactId.
+      // Bare targets (no id) come from widgets rendered without a selected
+      // contact/message and open the generic screen that owns the choice.
       const kind = (action ?? '').toLowerCase();
-      if (kind === 'play') return `/conversation/${encodeURIComponent(id)}`;
-      if (kind === 'record') return `/conversation/${encodeURIComponent(id)}?fromWidget=1`;
+      if (kind === 'play') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
+      if (kind === 'record') return id ? `/conversation/${encodeURIComponent(id)}?fromWidget=1` : '/(main)/circle';
+      if (kind === 'reply') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
       return null;
     }
+    default:
+      return null;
+  }
+}
+
+/** Map a push payload's data ({ kind, opaqueId }) onto an in-app route. */
+function routeFromPushData(data: unknown): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const { kind, opaqueId } = data as { kind?: unknown; opaqueId?: unknown };
+  const id = typeof opaqueId === 'string' && opaqueId.length > 0 ? encodeURIComponent(opaqueId) : null;
+  switch (kind) {
+    case 'drop':
+    case 'ping':
+      // Conversation resolves a message id to its peer (see conversation/[id]).
+      return id ? `/conversation/${id}` : '/(main)/drops';
+    case 'call':
+      return id ? `/call/${id}` : '/(main)/home';
+    case 'capsule':
+      return '/capsules';
+    case 'wave':
+      return '/wave';
     default:
       return null;
   }
@@ -393,6 +418,7 @@ function AppStack({ unlocked }: { unlocked: boolean }): React.ReactElement {
         <Stack.Screen name="qr/index" />
         <Stack.Screen name="scan/index" />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="pings" />
       </Stack.Protected>
     </Stack>
   );
@@ -444,6 +470,27 @@ function AuthGate(): React.ReactElement {
     };
     void Linking.getInitialURL().then(open);
     const subscription = Linking.addEventListener('url', (event) => open(event.url));
+    return () => subscription.remove();
+  }, [ready, unlocked, router]);
+
+  // Push taps: route by payload kind instead of dropping the user at the root.
+  // The identifier set dedupes the cold-start response, which both
+  // getLastNotificationResponseAsync and the live listener can deliver.
+  useEffect(() => {
+    if (!ready || !unlocked) return;
+    const handled = new Set<string>();
+    const openResponse = (identifier: string, data: unknown): void => {
+      if (handled.has(identifier)) return;
+      handled.add(identifier);
+      const route = routeFromPushData(data);
+      if (route) router.push(route);
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      openResponse(response.notification.request.identifier, response.notification.request.content.data);
+    });
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) openResponse(response.notification.request.identifier, response.notification.request.content.data);
+    });
     return () => subscription.remove();
   }, [ready, unlocked, router]);
 

@@ -279,11 +279,22 @@ export function registerContacts(app: FastifyInstance, opts: { hub: RealtimeHub 
       if (body.isFavourite !== undefined) patch.favourite = body.isFavourite;
       if (body.localNotes !== undefined) patch.localNotes = body.localNotes;
       if (body.notificationsMuted !== undefined) patch.notificationsMuted = body.notificationsMuted;
-      await app.db
-        .update(contacts)
-        .set(patch)
-        .where(and(eq(contacts.id, params.id), eq(contacts.ownerId, request.auth.sub)));
-      return { updated: true };
+      if (Object.keys(patch).length > 0) {
+        await app.db
+          .update(contacts)
+          .set(patch)
+          .where(and(eq(contacts.id, params.id), eq(contacts.ownerId, request.auth.sub)));
+      }
+      const contactRows = await app.db
+        .select()
+        .from(contacts)
+        .where(and(eq(contacts.id, params.id), eq(contacts.ownerId, request.auth.sub)))
+        .limit(1);
+      const contactRow = contactRows[0];
+      if (!contactRow) throw notFound('contact');
+      // Clients parse the full Contact (see GET /contacts); return it rather
+      // than an ack object they cannot validate.
+      return serializeContact(app, contactRow);
     },
   );
 
@@ -383,6 +394,33 @@ export function registerContacts(app: FastifyInstance, opts: { hub: RealtimeHub 
       incoming: await Promise.all(incoming.map((r) => describe(r, 'incoming', r.fromUserId))),
       outgoing: await Promise.all(outgoing.map((r) => describe(r, 'outgoing', r.toUserId))),
     };
+  });
+}
+
+/** Serialize one contact row in exactly the GET /contacts shape. */
+async function serializeContact(app: FastifyInstance, row: typeof contacts.$inferSelect) {
+  const peer = (await app.db.select().from(users).where(eq(users.id, row.peerId)).limit(1))[0];
+  if (!peer || peer.deletedAt) throw notFound('contact');
+  const identity = (
+    await app.db.select().from(app.schema.identities).where(eq(app.schema.identities.userId, row.peerId)).limit(1)
+  )[0];
+  const currentFingerprint = identity?.fingerprint ?? '';
+  return ContactSchema.parse({
+    id: row.id,
+    userId: peer.id,
+    username: peer.username,
+    displayName: peer.displayName,
+    avatarUrl: peer.avatarUrl,
+    status: peer.status,
+    availability: peer.availability,
+    isFavourite: row.favourite,
+    isBlocked: false,
+    verified: row.verified,
+    fingerprintChanged: row.verifiedFingerprint !== null && currentFingerprint !== row.verifiedFingerprint,
+    fingerprint: currentFingerprint,
+    localNotes: row.localNotes,
+    lastContactAt: row.lastContactAt ? row.lastContactAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
   });
 }
 

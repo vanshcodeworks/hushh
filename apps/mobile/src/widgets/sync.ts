@@ -62,6 +62,7 @@ import { listMessages } from '~/services/messages';
 import { realtime } from '~/services/realtime';
 import { getAccessToken } from '~/services/token-store';
 import {
+  onWidgetInteraction,
   updateFavourites,
   updateInbox,
   updateQuickVoice,
@@ -521,6 +522,11 @@ export function startWidgetSync(): () => void {
     if (next === 'active') requestWidgetPush(0);
   });
 
+  // Widget button presses: the bridge maps the target to a hushh:// deep link
+  // and opens it itself; subscribing here is what makes taps do anything when
+  // the app process is already alive (nothing else ever subscribed).
+  const widgetInteractionSubscription = onWidgetInteraction(() => undefined);
+
   // A cold start would otherwise leave the widgets showing the placeholder until the
   // first Drop arrives. This also warms the avatar cache.
   void loadQuickVoiceSelection().then(() => requestWidgetPush(INITIAL_PUSH_MS));
@@ -528,6 +534,7 @@ export function startWidgetSync(): () => void {
   return () => {
     unsubscribeEvents();
     appStateSubscription.remove();
+    widgetInteractionSubscription.remove();
     if (pushTimer) {
       clearTimeout(pushTimer);
       pushTimer = null;

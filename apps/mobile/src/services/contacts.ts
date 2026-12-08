@@ -41,16 +41,23 @@ export async function deleteContact(id: string): Promise<void> {
   await apiRequest({ method: 'DELETE', path: `/contacts/${id}` });
 }
 
-export async function setBlocked(id: string, blocked: boolean): Promise<Contact> {
-  return apiRequest({ method: 'POST', path: `/contacts/${id}/${blocked ? 'block' : 'unblock'}`, schema: ContactSchema });
+/**
+ * Block/unblock by the peer's user id (not the contact-row id used by
+ * updateContact). The API returns an ack ({ blocked: true }), not a Contact —
+ * blocking deletes the contact row — so no response schema is parsed.
+ */
+export async function setBlocked(id: string, blocked: boolean): Promise<void> {
+  await apiRequest({ method: 'POST', path: `/contacts/${id}/${blocked ? 'block' : 'unblock'}` });
 }
 
-export async function verifyContact(id: string, verification: VerifyContact): Promise<{ verified: true; fingerprint: string }> {
+export async function verifyContact(id: string, verification: VerifyContact): Promise<{ verified: boolean; fingerprint: string }> {
   const body = VerifyContactSchema.parse(verification);
   return apiRequest({
     method: 'POST',
     path: `/contacts/${id}/verify`,
     body,
-    schema: z.object({ verified: z.literal(true), fingerprint: z.string() }),
+    // The API reports a mismatch as { verified: false, fingerprint: <current> };
+    // a literal-true schema turned that honest answer into a validation error.
+    schema: z.object({ verified: z.boolean(), fingerprint: z.string() }),
   });
 }

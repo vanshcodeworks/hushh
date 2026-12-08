@@ -17,6 +17,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Audio from 'expo-audio';
@@ -281,6 +282,7 @@ function Banner({ text, tone = 'info' }: { text: string; tone?: 'info' | 'warn' 
 
 export default function SettingsRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const controls = useThemeControls();
   const router = useRouter();
   const online = useOnline();
@@ -370,10 +372,18 @@ export default function SettingsRoute(): React.ReactElement {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* ---- Header ---- */}
         <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="back"
+            onPress={() => router.back()}
+            style={[styles.backButton, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}
+          >
+            <Icon name="chevron-left" color={theme.colors.onSurface} size={20} />
+          </Pressable>
           <Text
             allowFontScaling
             accessibilityRole="header"
@@ -573,6 +583,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 12, flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  backButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   group: { gap: 8 },
   rowInner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },

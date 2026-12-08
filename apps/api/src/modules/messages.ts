@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   CreateMessageRequestSchema,
@@ -7,6 +7,7 @@ import {
   MediaDownloadResponseSchema,
   MediaUploadRequestSchema,
   MediaUploadResponseSchema,
+  ListMessagesQuerySchema,
   MessageSchema,
   ReceiptRequestSchema,
   ReactionRequestSchema,
@@ -219,37 +220,54 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
       preHandler: [app.authenticate],
     },
     async (request) => {
-      const query = request.query as {
-        cursor?: string;
-        limit: number;
-        kind?: string;
-        roomId?: string;
-        since?: string;
-        unreadOnly: boolean;
-      };
+      const rawQuery = request.query as { unreadOnly?: unknown };
+      // unreadOnly arrives as the string 'true'/'false'; z.coerce.boolean()
+      // would turn the string 'false' into true, so normalize it first.
+      const query = ListMessagesQuerySchema.parse({
+        ...(request.query as Record<string, unknown>),
+        unreadOnly: rawQuery.unreadOnly === 'true',
+      });
+
+      const conditions = [
+        or(eq(messages.recipientId, request.auth.sub), eq(messages.senderId, request.auth.sub)),
+        isNull(messages.deletedAt),
+      ];
+      if (query.kind) conditions.push(eq(messages.kind, query.kind));
+      if (query.roomId) conditions.push(eq(messages.roomId, query.roomId));
+      if (query.senderId) conditions.push(eq(messages.senderId, query.senderId));
+      if (query.since) conditions.push(gt(messages.createdAt, new Date(query.since)));
+      if (query.unreadOnly) {
+        conditions.push(eq(messages.recipientId, request.auth.sub));
+        conditions.push(isNull(messages.deliveredAt));
+      }
+      if (query.cursor) {
+        // The cursor is the id of the last message from the previous page.
+        const cursorRows = await app.db
+          .select({ createdAt: messages.createdAt })
+          .from(messages)
+          .where(eq(messages.id, query.cursor))
+          .limit(1);
+        const cursorRow = cursorRows[0];
+        if (cursorRow) {
+          conditions.push(
+            or(
+              lt(messages.createdAt, cursorRow.createdAt),
+              and(eq(messages.createdAt, cursorRow.createdAt), lt(messages.id, query.cursor)),
+            )!,
+          );
+        }
+      }
+
       const rows = await app.db
         .select()
         .from(messages)
-        .where(
-          and(
-            or(eq(messages.recipientId, request.auth.sub), eq(messages.senderId, request.auth.sub)),
-            isNull(messages.deletedAt),
-          ),
-        )
-        .orderBy(descOrder())
+        .where(and(...conditions))
+        .orderBy(desc(messages.createdAt), desc(messages.id))
         .limit(query.limit + 1);
 
-      let filtered = rows.slice(0, query.limit);
-      if (query.kind) filtered = filtered.filter((m) => m.kind === query.kind);
-      if (query.roomId) filtered = filtered.filter((m) => m.roomId === query.roomId);
-      if (query.unreadOnly) {
-        filtered = filtered.filter(
-          (m) => m.recipientId === request.auth.sub && m.deliveredAt === null,
-        );
-      }
-      const nextCursor =
-        rows.length > query.limit && filtered.length > 0 ? filtered[filtered.length - 1]!.id : undefined;
-      return { items: await toMessages(app, filtered), nextCursor };
+      const page = rows.slice(0, query.limit);
+      const nextCursor = rows.length > query.limit && page.length > 0 ? page[page.length - 1]!.id : undefined;
+      return { items: await toMessages(app, page), nextCursor };
     },
   );
 
@@ -401,10 +419,6 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
       return reply.send(bytes);
     },
   );
-}
-
-function descOrder() {
-  return messages.createdAt;
 }
 
 async function canReadMedia(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CallSchema } from '@hushh/contracts';
 import { createTestApp } from './setup.js';
 
 type App = Awaited<ReturnType<typeof createTestApp>>;
@@ -68,6 +69,10 @@ describe('calls', () => {
       payload: { answerFingerprint: 'a'.repeat(64) },
     });
     expect(accepted.statusCode).toBe(200);
+    // The client parses a full Call from accept/end (CallSchema), not an ack.
+    const acceptedCall = CallSchema.parse(accepted.json());
+    expect(acceptedCall.status).toBe('connecting');
+    expect(acceptedCall.id).toBe(call.id);
 
     const ended = await app.inject({
       method: 'POST',
@@ -76,6 +81,9 @@ describe('calls', () => {
       payload: { reason: 'normal' },
     });
     expect(ended.statusCode).toBe(200);
+    const endedCall = CallSchema.parse(ended.json());
+    expect(endedCall.status).toBe('ended');
+    expect(endedCall.endReason).toBe('normal');
 
     const history = await app.inject({
       method: 'GET',
@@ -107,6 +115,9 @@ describe('calls', () => {
       payload: {},
     });
     expect(rejected.statusCode).toBe(200);
+    const rejectedCall = CallSchema.parse(rejected.json());
+    expect(rejectedCall.status).toBe('declined');
+    expect(rejectedCall.endReason).toBe('rejected');
     const history = await app.inject({
       method: 'GET',
       headers: { authorization: `Bearer ${caller.accessToken}` },

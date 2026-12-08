@@ -116,8 +116,10 @@ function serialize(row: typeof capsules.$inferSelect) {
     status: row.status,
     durationMs: row.durationMs,
     waveform: row.waveform,
-    note: row.note,
-    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    // CapsuleSchema declares note/expiresAt optional, not nullable: a null
+    // here fails client-side parsing for every capsule without them.
+    note: row.note ?? undefined,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : undefined,
     deliveredAt: row.deliveredAt ? row.deliveredAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };

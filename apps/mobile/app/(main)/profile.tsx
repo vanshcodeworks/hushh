@@ -18,6 +18,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Icon, fireHaptic, type IconName } from '~/design';
 import { useTheme, useThemeControls, type Theme } from '~/theme';
@@ -353,6 +354,7 @@ function deviceName(device: Device | undefined): string {
 
 export default function ProfileRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const controls = useThemeControls();
   const router = useRouter();
   const me = useResource(['me'], getMe);
@@ -429,7 +431,7 @@ export default function ProfileRoute(): React.ReactElement {
   ];
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* ---- Identity card ---- */}
         {me.loading ? (

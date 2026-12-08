@@ -18,6 +18,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Audio from 'expo-audio';
 import { File } from 'expo-file-system';
@@ -189,6 +190,7 @@ function ThreadBubble({
 
 export default function ConversationRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams();
   const target = routeParam(params.id);
@@ -398,7 +400,7 @@ export default function ConversationRoute(): React.ReactElement {
 
   if (resolving || contacts.loading || me.loading) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         {header}
         <LoadingBlock rows={3} />
       </View>
@@ -407,7 +409,7 @@ export default function ConversationRoute(): React.ReactElement {
 
   if (!peer) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         {header}
         <EmptyState
           title="conversation not found"
@@ -420,7 +422,7 @@ export default function ConversationRoute(): React.ReactElement {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       {header}
 
       <NoticeBanner

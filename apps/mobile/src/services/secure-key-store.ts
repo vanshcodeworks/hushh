@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { toBase64, type DeviceKeyMaterial, type KeyStore } from '@hushh/crypto';
+import { fromBase64, toBase64, type DeviceKeyMaterial, type KeyStore } from '@hushh/crypto';
 
 /**
  * Private key material lives in the platform secure store (Android Keystore-backed
@@ -49,12 +49,9 @@ export class SecureKeyStore implements KeyStore {
       p: string;
       o: Record<string, string>;
     };
-    const fromB64 = (value: string): Uint8Array => {
-      const binary = atob(value);
-      const out = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
-      return out;
-    };
+    // No atob(): Hermes has no reliable global for it. @hushh/crypto's
+    // fromBase64 is dependency-free and tolerates the unpadded legacy values.
+    const fromB64 = (value: string): Uint8Array => fromBase64(value);
     const key32 = (value: string): Uint8Array => fromB64(value).slice(0, 32);
     return {
       identityPrivateKey: key32(parsed.i),

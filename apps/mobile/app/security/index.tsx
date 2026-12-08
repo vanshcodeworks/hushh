@@ -19,6 +19,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { stateOf } from '@hushh/config';
 import type { Contact, Device, PrivacySettings } from '@hushh/contracts';
@@ -438,6 +439,7 @@ const LAST_SEEN: readonly PrivacySettings['lastSeen'][] = ['everyone', 'contacts
 
 export default function SecurityRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const devices = useResource(['devices'], listDevices);
@@ -515,7 +517,7 @@ export default function SecurityRoute(): React.ReactElement {
         devices.reload();
       } else if (dialog.kind === 'delete-account') {
         const { deleteMe } = await import('~/services/auth');
-        await deleteMe('DELETE');
+        await deleteMe('DELETE_ACCOUNT');
         router.replace('/(onboarding)/welcome');
       }
       setDialog(null);
@@ -532,7 +534,7 @@ export default function SecurityRoute(): React.ReactElement {
     setBusy(true);
     setNotice(null);
     try {
-      await setBlocked(contact.id, !contact.isBlocked);
+      await setBlocked(contact.userId, !contact.isBlocked);
       contacts.reload();
     } catch (cause) {
       setNotice(errorMessage(cause));
@@ -542,10 +544,18 @@ export default function SecurityRoute(): React.ReactElement {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* ---- Header ---- */}
         <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="back"
+            onPress={() => router.back()}
+            style={[styles.backButton, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}
+          >
+            <Icon name="chevron-left" color={theme.colors.onSurface} size={20} />
+          </Pressable>
           <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
             <Text
               allowFontScaling
@@ -787,7 +797,7 @@ export default function SecurityRoute(): React.ReactElement {
                     label="verify"
                     tone="primary"
                     accessibilityLabel={`verify ${contact.displayName}`}
-                    onPress={() => router.push(`/scan/index?contact=${encodeURIComponent(contact.id)}`)}
+                    onPress={() => router.push(`/scan?contact=${encodeURIComponent(contact.id)}`)}
                   />
                 </Row>
               ))}
@@ -820,7 +830,7 @@ export default function SecurityRoute(): React.ReactElement {
                     label="re-verify"
                     tone="danger"
                     accessibilityLabel={`re-verify ${contact.displayName}`}
-                    onPress={() => router.push(`/scan/index?contact=${encodeURIComponent(contact.id)}`)}
+                    onPress={() => router.push(`/scan?contact=${encodeURIComponent(contact.id)}`)}
                   />
                 </Row>
               ))}
@@ -1073,6 +1083,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20, flexGrow: 1 },
   header: { paddingTop: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  backButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   section: { gap: 8 },
   trustHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

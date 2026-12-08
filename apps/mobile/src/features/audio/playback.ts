@@ -34,6 +34,9 @@ import { EncryptedEnvelopeSchema, type DeviceBundle, type EncryptedEnvelope, typ
 import { getCryptoAdapter } from '~/services/crypto-adapter';
 import { getPreKeyBundle } from '~/services/devices';
 import { getDownloadUrl } from '~/services/media';
+import { API_BASE_URL } from '~/services/config';
+import { bytesToUtf8 } from '~/services/encoding';
+import { getAccessToken } from '~/services/token-store';
 import { uuid } from '~/services/uuid';
 
 /** Container the recorder writes (matches `RecordingPresets.HIGH_QUALITY`). */
@@ -125,7 +128,7 @@ function relabel(cause: unknown, messageId: string, fallback: DropPlaybackFailur
 function parseEnvelope(messageId: string, bytes: Uint8Array): EncryptedEnvelope {
   let raw: unknown;
   try {
-    raw = JSON.parse(new TextDecoder().decode(bytes));
+    raw = JSON.parse(bytesToUtf8(bytes));
   } catch {
     throw new DropPlaybackError('envelope', messageId, 'the Drop payload is not a readable envelope');
   }
@@ -136,7 +139,11 @@ function parseEnvelope(messageId: string, bytes: Uint8Array): EncryptedEnvelope 
   return parsed.data;
 }
 
-/** Local-dev media mode answers with `hushh://…`, which `fetch()` cannot read. */
+/**
+ * Local-dev media mode answers with `hushh://…`, which `fetch()` cannot read;
+ * services/media translates those onto the API origin before they reach here.
+ * Anything still non-HTTP at this point is a URL this build cannot fetch.
+ */
 function requireHttpUrl(url: string, messageId: string): void {
   if (!/^https?:\/\//i.test(url)) {
     throw new DropPlaybackError(
@@ -156,7 +163,13 @@ async function downloadEnvelopeBytes(
 ): Promise<Uint8Array> {
   let response: Response;
   try {
-    response = await fetch(url, { method: 'GET', signal });
+    // Local-media downloads are authenticated API routes, not presigned URLs.
+    const headers: Record<string, string> = {};
+    if (url.startsWith(`${API_BASE_URL}/v1/media/local/`)) {
+      const token = getAccessToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+    response = await fetch(url, { method: 'GET', headers, signal });
   } catch (cause) {
     throw new DropPlaybackError('download', messageId, `the encrypted audio could not be fetched: ${errorText(cause)}`);
   }

@@ -22,6 +22,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { stateOf } from '@hushh/config';
 import type { Contact, Wave } from '@hushh/contracts';
@@ -425,6 +426,7 @@ function postFailureNotice(cause: unknown): Notice {
 
 export default function WaveRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const online = useOnline();
   const waves = useResource(['waves'], listWaves);
@@ -549,7 +551,7 @@ export default function WaveRoute(): React.ReactElement {
   const canCompose = online && cryptoReady;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* ---- Header ---- */}
         <View style={styles.header}>

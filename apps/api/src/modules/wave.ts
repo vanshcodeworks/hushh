@@ -125,13 +125,15 @@ function serialize(
     id: row.id,
     authorId: row.authorId,
     objectId: row.objectId,
-    caption: row.caption,
     durationMs: row.durationMs,
     waveform: row.waveform,
     status: row.status,
     viewCount: row.viewCount,
     createdAt: row.createdAt.toISOString(),
-    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+    // WaveSchema declares caption optional, not nullable: a null here fails
+    // client-side parsing for every wave created without a caption.
+    caption: row.caption ?? undefined,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : undefined,
     reactionCounts,
     viewed,
     recipientIds,

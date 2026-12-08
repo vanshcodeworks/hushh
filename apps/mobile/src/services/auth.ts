@@ -67,7 +67,8 @@ export async function updateMe(update: UpdateUserRequest): Promise<UserSelf> {
 }
 
 export async function deleteMe(confirmation: string): Promise<void> {
-  if (confirmation !== 'DELETE') throw new Error('Type DELETE to confirm account deletion');
+  // The API requires this exact phrase (DeleteAccountSchema in users.ts).
+  if (confirmation !== 'DELETE_ACCOUNT') throw new Error('Type DELETE_ACCOUNT to confirm account deletion');
   await apiRequest({ method: 'DELETE', path: '/users/me', body: { confirmation } });
   await clearTokens();
 }

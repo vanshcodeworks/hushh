@@ -124,7 +124,10 @@ export function registerCalls(app: FastifyInstance, opts: { hub: RealtimeHub }):
         }),
       );
       void callerDevice;
-      return { accepted: true };
+      // Clients parse the full Call (see GET /calls/history); return the
+      // updated row so accepting never fails client-side schema validation.
+      const updated = await app.db.select().from(calls).where(eq(calls.id, call.id)).limit(1);
+      return serializeCall(updated[0]!);
     },
   );
 
@@ -193,7 +196,10 @@ export async function endCall(
   await app.db.insert(callEvents).values({ callId: call.id, type: 'ended', actorId });
   const peerId = call.callerId === actorId ? call.calleeId : call.callerId;
   opts.hub.deliver(peerId, opts.hub.event('call.ended', { callId: call.id, by: actorId, reason }));
-  return { ended: true, reason };
+  // Clients parse the full Call (see GET /calls/history); return the updated
+  // row rather than an ack object they cannot validate.
+  const updated = await app.db.select().from(calls).where(eq(calls.id, call.id)).limit(1);
+  return serializeCall(updated[0]!);
 }
 
 export function serializeCall(row: typeof calls.$inferSelect) {
