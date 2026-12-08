@@ -30,7 +30,7 @@
  *   `decryptVoice` verifies.
  */
 import { File, Paths } from 'expo-file-system';
-import { EncryptedEnvelopeSchema, type EncryptedEnvelope, type Message } from '@hushh/contracts';
+import { EncryptedEnvelopeSchema, type DeviceBundle, type EncryptedEnvelope, type Message } from '@hushh/contracts';
 import { getCryptoAdapter } from '~/services/crypto-adapter';
 import { getPreKeyBundle } from '~/services/devices';
 import { getDownloadUrl } from '~/services/media';
@@ -107,19 +107,31 @@ function errorText(cause: unknown): string {
 }
 
 /**
+ * Keep the typed reason but make sure the failure carries the Drop id, so a screen
+ * can attribute it. An unknown error becomes the step's own failure rather than a
+ * vague guess.
+ */
+function relabel(cause: unknown, messageId: string, fallback: DropPlaybackFailure): Error {
+  if (cause instanceof DropPlaybackError) {
+    return cause.messageId === messageId ? cause : new DropPlaybackError(cause.reason, messageId, cause.message);
+  }
+  return new DropPlaybackError(fallback, messageId, errorText(cause));
+}
+
+/**
  * The object store only ever holds the envelope JSON this app's outbox uploaded.
  * Anything else is rejected instead of guessed at.
  */
-function parseEnvelope(bytes: Uint8Array): EncryptedEnvelope {
+function parseEnvelope(messageId: string, bytes: Uint8Array): EncryptedEnvelope {
   let raw: unknown;
   try {
     raw = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    throw new DropPlaybackError('envelope', '', 'the Drop payload is not a readable envelope');
+    throw new DropPlaybackError('envelope', messageId, 'the Drop payload is not a readable envelope');
   }
   const parsed = EncryptedEnvelopeSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new DropPlaybackError('envelope', '', 'the Drop payload is not a valid envelope');
+    throw new DropPlaybackError('envelope', messageId, 'the Drop payload is not a valid envelope');
   }
   return parsed.data;
 }
@@ -196,7 +208,7 @@ async function decryptForLocalDevice(
     throw new DropPlaybackError('unavailable', messageId, 'this Drop is not available for this device');
   }
 
-  let devices;
+  let devices: DeviceBundle[];
   try {
     const bundle = await getPreKeyBundle(senderId);
     devices = bundle.devices;
@@ -231,13 +243,19 @@ async function decryptForLocalDevice(
 /** Write the plaintext bytes to one temporary file inside the cache directory. */
 export async function writePlaintextFile(messageId: string, plaintext: Uint8Array): Promise<string> {
   const name = `${PLAINTEXT_PREFIX}${messageId}-${uuid()}${PLAINTEXT_EXTENSION}`;
+  const file = new File(Paths.cache, name);
   try {
-    const file = new File(Paths.cache, name);
     file.create({ intermediates: true, overwrite: true });
     await file.write(plaintext);
     liveFiles.add(file.uri);
     return file.uri;
   } catch (cause) {
+    // A partial write must not survive: try to remove what was created.
+    try {
+      if (file.exists) file.delete();
+    } catch {
+      // Nothing more can be done here; the launch purge is the backstop.
+    }
     throw new DropPlaybackError(
       'write',
       messageId,
@@ -290,6 +308,34 @@ export function livePlaintextFileCount(): number {
   return liveFiles.size;
 }
 
+/* ------------------------------------------------------------------ *
+ * In-app audio focus
+ * ------------------------------------------------------------------ */
+
+/** A Drop that currently owns playback. It is asked to yield when another starts. */
+interface PlaybackOwner {
+  yield(): void;
+}
+
+let activeOwner: PlaybackOwner | null = null;
+
+/**
+ * Claim playback for `owner`, asking the previous owner to pause first.
+ *
+ * The OS grants audio focus to one stream at a time; without this the Drops inbox
+ * would let two voices overlap when the user taps a second row.
+ */
+export function claimAudioFocus(owner: PlaybackOwner): void {
+  if (activeOwner === owner) return;
+  if (activeOwner) activeOwner.yield();
+  activeOwner = owner;
+}
+
+/** Give up playback (finished, paused-and-left, or the file was deleted). */
+export function releaseAudioFocus(owner: PlaybackOwner): void {
+  if (activeOwner === owner) activeOwner = null;
+}
+
 /**
  * Download, decrypt and stage one Drop for playback.
  *
@@ -302,31 +348,33 @@ export async function prepareDropPlayback(message: Message, options: PrepareOpti
     throw new DropPlaybackError('expired', message.id, 'this Drop has expired and can no longer be played');
   }
 
-  const signed = await getDownloadUrl(message.objectId);
-  requireHttpUrl(signed.downloadUrl);
+  let signed;
+  try {
+    signed = await getDownloadUrl(message.objectId);
+  } catch (cause) {
+    throw new DropPlaybackError('download', message.id, `no download URL could be issued: ${errorText(cause)}`);
+  }
+  requireHttpUrl(signed.downloadUrl, message.id);
 
   let ciphertextBytes: Uint8Array;
   try {
-    ciphertextBytes = await downloadEnvelopeBytes(signed.downloadUrl, signed.byteLength, options.signal);
+    ciphertextBytes = await downloadEnvelopeBytes(message.id, signed.downloadUrl, signed.byteLength, options.signal);
   } catch (cause) {
-    if (cause instanceof DropPlaybackError) throw cause;
-    throw new DropPlaybackError('download', message.id, errorText(cause));
+    throw relabel(cause, message.id, 'download');
   }
 
   let envelope: EncryptedEnvelope;
   try {
-    envelope = parseEnvelope(ciphertextBytes);
+    envelope = parseEnvelope(message.id, ciphertextBytes);
   } catch (cause) {
-    if (cause instanceof DropPlaybackError) throw cause;
-    throw new DropPlaybackError('envelope', message.id, errorText(cause));
+    throw relabel(cause, message.id, 'envelope');
   }
 
   let plaintext: Uint8Array;
   try {
     plaintext = await decryptForLocalDevice(message.id, message.senderId, envelope, options.preferredFingerprint);
   } catch (cause) {
-    if (cause instanceof DropPlaybackError) throw cause;
-    throw new DropPlaybackError('decrypt', message.id, errorText(cause));
+    throw relabel(cause, message.id, 'decrypt');
   }
 
   const uri = await writePlaintextFile(message.id, plaintext);

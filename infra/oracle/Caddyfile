@@ -4,6 +4,10 @@
 	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
 }
 
+# No domain of your own? Use nip.io: the hostname is the VM's public IP with a
+# ".nip.io" suffix, e.g. 140.238.34.53.nip.io resolves to 140.238.34.53.
+# Set DOMAIN to that value in /etc/hushh/hushh.env and Caddy gets a real
+# Let's Encrypt certificate automatically. Free, no DNS account needed.
 {$DOMAIN} {
 	encode gzip zstd
 
@@ -25,3 +29,6 @@
 		-Server
 	}
 }
+
+# Fallback for local testing without TLS (not for production):
+# http://<vm-ip>:3000 also reaches the API directly when nothing else binds 3000.

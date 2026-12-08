@@ -23,8 +23,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Audio from 'expo-audio';
 import { File } from 'expo-file-system';
-import { stateOf, type FeatureFlag } from '@hushh/config';
-import type { DeviceBundle, EncryptedEnvelope, MessageKind, Waveform } from '@hushh/contracts';
+import { stateOf } from '@hushh/config';
+import type { DeviceBundle, EncryptedEnvelope, FeatureFlag, MessageKind, Waveform } from '@hushh/contracts';
 import type { AudioRecorder, RecordingOptions } from 'expo-audio';
 import type { VoiceButtonState } from '~/components/VoiceButton';
 import { errorMessage } from '~/services/api-client';

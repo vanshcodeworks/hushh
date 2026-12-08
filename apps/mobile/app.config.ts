@@ -18,7 +18,7 @@ const config = {
     image: './assets/splash.png',
     resizeMode: 'contain',
     backgroundColor: '#0E1015',
-  },
+  } as unknown as undefined,
   assetBundlePatterns: ['**/*'],
   ios: {
     supportsTablet: false,
@@ -45,6 +45,9 @@ const config = {
       'android.permission.VIBRATE',
       'android.permission.ACCESS_NETWORK_STATE',
     ],
+    // Only permit cleartext for the local dev API. Production builds use HTTPS
+    // via the nip.io hostname (Caddy + Let's Encrypt), so Android blocks plain HTTP.
+    usesCleartextTraffic: appEnv === 'development',
     intentFilters: [
       {
         action: 'VIEW',

@@ -14,7 +14,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { stateOf } from '@hushh/config';
-import type { Message } from '@hushh/contracts';
 import {
   ContactAvatar,
   EmptyState,
@@ -26,7 +25,7 @@ import {
   formatDuration,
 } from '~/components';
 import { useTheme } from '~/theme';
-import { LoadingBlock, NoticeBanner, routeParam, useResource } from './_layout';
+import { LoadingBlock, NoticeBanner, useResource } from './_layout';
 import { callHistory } from '~/services/calls';
 import { listContacts } from '~/services/contacts';
 import { listMessages } from '~/services/messages';
@@ -43,10 +42,19 @@ import {
   type EncryptedAudio,
   type QueuedVoiceKind,
 } from '~/features/voice-send';
-import type { Contact } from '@hushh/contracts';
+import type { Contact, Message } from '@hushh/contracts';
+
+interface MissedCall {
+  id: string;
+  callerId: string;
+  status: string;
+  endReason: string | null;
+  direction: string;
+  startedAt: string;
+}
 
 /** Anything that rang and was not answered. */
-function isMissed(call: { status: string; endReason: string | null; direction: string }): boolean {
+function isMissed(call: MissedCall): boolean {
   if (call.direction !== 'incoming') return false;
   return call.status === 'missed' || call.endReason === 'timeout' || call.endReason === 'busy';
 }
@@ -66,30 +74,32 @@ export default function PingsRoute(): React.ReactElement {
   const [kind, setKind] = useState<ComposerKind>('ping');
   const [expireHour, setExpireHour] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [manualBusy, setManualBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
 
   const circle = useMemo(() => (contacts.data ?? []).filter((contact) => !contact.isBlocked), [contacts.data]);
-  const recipient = useMemo(() => circle.find((contact) => contact.userId === recipientId) ?? null, [circle, recipientId]);
-
-  const missed = useMemo(
-    () => (calls.data ?? []).filter(isMissed).slice(0, 5),
-    [calls.data],
+  const recipient = useMemo(
+    () => circle.find((contact) => contact.userId === recipientId) ?? null,
+    [circle, recipientId],
   );
-
-  /** Outbox rows this screen is responsible for; never claimed as delivered. */
+  const missed = useMemo(() => (calls.data ?? []).filter(isMissed).slice(0, 5), [calls.data]);
   const pendingRows = useMemo(
     () => (unsent.data ?? []).filter((row) => row.kind === 'ping' || row.kind === 'voicemail'),
     [unsent.data],
   );
+  const pingList = useMemo(() => (pings.data?.items ?? []).slice().reverse(), [pings.data]);
+
+  const minMs = kind === 'ping' ? PING_MIN_MS : VOICEMAIL_MIN_MS;
+  const maxMs = kind === 'ping' ? PING_MAX_MS : VOICEMAIL_MAX_MS;
 
   const onCaptured = useCallback(
     async (recording: EncryptedAudio): Promise<void> => {
       if (!recipient) {
-        setNoticeHook('Pick a recipient before sending.');
+        setNotice({ text: 'Pick a recipient before sending.', tone: 'warn' });
         return;
       }
       const messageKind: QueuedVoiceKind = kind === 'ping' ? 'ping' : 'voicemail';
-      setManualBusy(true);
+      setSending(true);
       try {
         const outcome = await sendVoiceMessage(recording, {
           kind: messageKind,
@@ -99,17 +109,18 @@ export default function PingsRoute(): React.ReactElement {
               ? new Date(Date.now() + PING_DEFAULT_EXPIRY_MS).toISOString()
               : undefined,
         });
-        setNoticeHook(
-          outcome.queued
-            ? `${kind === 'ping' ? 'Ping' : 'Voicemail'} queued locally — ${outcome.label}.`
+        setNotice({
+          text: outcome.queued
+            ? `${kind === 'ping' ? 'Ping' : 'Voicemail'} queued on this device — ${outcome.label}.`
             : `${kind === 'ping' ? 'Ping' : 'Voicemail'} ${outcome.label.toLowerCase()} to ${recipient.displayName}.`,
-        );
+          tone: outcome.queued ? 'info' : 'info',
+        });
         unsent.reload();
         pings.reload();
       } catch (cause) {
-        setNoticeHook(errorMessage(cause));
+        setNotice({ text: errorMessage(cause), tone: 'warn' });
       } finally {
-        setManualBusy(false);
+        setSending(false);
       }
     },
     [expireHour, kind, pings, recipient, unsent],
@@ -119,37 +130,26 @@ export default function PingsRoute(): React.ReactElement {
     recipientIds: () => (recipient ? [recipient.userId] : []),
     flag: kind === 'ping' ? 'FEATURE_PINGS' : 'FEATURE_VOICEMAIL',
     featureName: kind === 'ping' ? 'Pings' : 'Voicemail',
-    minMs: kind === 'ping' ? PING_MIN_MS : VOICEMAIL_MIN_MS,
-    maxMs: kind === 'ping' ? PING_MAX_MS : VOICEMAIL_MAX_MS,
+    minMs,
+    maxMs,
     label: kind === 'ping' ? 'A ping' : 'A voicemail',
     onCaptured,
   });
 
-  // A tiny setter bridge so `onCaptured` can raise the hook's notice.
-  const setNoticeHook = useMemo(() => recorder.clearNotice, [recorder]);
-  void setNoticeHook;
+  const busy = sending || recorder.sending;
+  const noticeText = recorder.notice ?? notice?.text ?? '';
+  const noticeTone = recorder.notice ? 'warn' : (notice?.tone ?? 'info');
 
-  const minMs = kind === 'ping' ? PING_MIN_MS : VOICEMAIL_MIN_MS;
-  const maxMs = kind === 'ping' ? PING_MAX_MS : VOICEMAIL_MAX_MS;
-
-  const startMissedVoicemail = (contact: Contact, callId: string): void => {
+  const startMissedVoicemail = (contact: Contact): void => {
     setKind('voicemail');
     setRecipientId(contact.userId);
     setSheetOpen(false);
+    setNotice({
+      text: `Recording a voicemail for the missed call from ${contact.displayName}.`,
+      tone: 'info',
+    });
     void recorder.start();
-    setNoticeText(`Recording a voicemail for the missed call from ${contact.displayName}.`);
   };
-
-  const [noticeText, setNoticeText] = useState<string | null>(null);
-  void noticeText;
-
-  const pingList = useMemo(() => {
-    const selfId = pings.data;
-    void selfId;
-    return (pings.data?.items ?? []).slice().reverse();
-  }, [pings.data]);
-
-  const busy = manualBusy || recorder.sending;
 
   if (contacts.loading || calls.loading) {
     return (
@@ -158,8 +158,6 @@ export default function PingsRoute(): React.ReactElement {
       </View>
     );
   }
-
-  const networkError = contacts.offline || calls.offline;
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
@@ -175,7 +173,7 @@ export default function PingsRoute(): React.ReactElement {
           rollout state: {stateOf('FEATURE_PINGS')} · voicemail: {stateOf('FEATURE_VOICEMAIL')}
         </Text>
 
-        <NoticeBanner text={recorder.notice ?? ''} tone={recorder.notice ? 'warn' : 'info'} />
+        <NoticeBanner text={noticeText} tone={noticeTone} />
 
         {contacts.error ? <ErrorState message={contacts.error} onRetry={contacts.reload} /> : null}
         {calls.error ? <ErrorState message={calls.error} onRetry={calls.reload} /> : null}
@@ -185,13 +183,14 @@ export default function PingsRoute(): React.ReactElement {
           <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
             missed calls
           </Text>
-          {networkError ? (
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-              Call history needs the network. Reconnect to see who called.
-            </Text>
-          ) : calls.loading ? (
+          {calls.loading ? (
             <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
               loading call history…
+            </Text>
+          ) : calls.offline ? (
+            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+              Call history needs the network. Reconnect to see who called — recording a voicemail still works, it just
+              cannot be delivered until you are back online.
             </Text>
           ) : missed.length === 0 ? (
             <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
@@ -199,16 +198,19 @@ export default function PingsRoute(): React.ReactElement {
             </Text>
           ) : (
             missed.map((call) => {
-              const peerId = call.callerId;
-              const contact = circle.find((candidate) => candidate.userId === peerId);
+              const contact = circle.find((candidate) => candidate.userId === call.callerId);
               return (
                 <View key={call.id} style={styles.missedRow}>
                   <View style={styles.missedText}>
-                    <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+                    <Text
+                      allowFontScaling
+                      numberOfLines={1}
+                      style={{ ...theme.typography.label, color: theme.colors.textPrimary }}
+                    >
                       {contact?.displayName ?? 'unknown caller'}
                     </Text>
                     <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                      {call.status === 'missed' ? 'missed' : call.endReason ?? call.status} ·{' '}
+                      {call.status === 'missed' ? 'missed' : (call.endReason ?? call.status)} ·{' '}
                       {new Date(call.startedAt).toLocaleString()}
                       {contact ? '' : ' · not in your circle'}
                     </Text>
@@ -219,7 +221,7 @@ export default function PingsRoute(): React.ReactElement {
                       contact ? `record a voicemail for ${contact.displayName}` : 'caller is not in your circle'
                     }
                     disabled={!contact || busy}
-                    onPress={() => (contact ? startMissedVoicemail(contact, call.id) : undefined)}
+                    onPress={() => (contact ? startMissedVoicemail(contact) : undefined)}
                     style={[styles.action, { borderColor: theme.colors.border, opacity: contact ? 1 : 0.4 }]}
                   >
                     <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
@@ -244,6 +246,7 @@ export default function PingsRoute(): React.ReactElement {
                 onPress={() => {
                   setKind(option);
                   recorder.clearNotice();
+                  setNotice(null);
                 }}
                 style={[
                   styles.kindChip,
@@ -276,7 +279,11 @@ export default function PingsRoute(): React.ReactElement {
               <View style={[styles.recipientDot, { borderColor: theme.colors.border }]} />
             )}
             <View style={styles.recipientText}>
-              <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+              <Text
+                allowFontScaling
+                numberOfLines={1}
+                style={{ ...theme.typography.label, color: theme.colors.textPrimary }}
+              >
                 {recipient?.displayName ?? 'choose a recipient'}
               </Text>
               <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
@@ -330,13 +337,19 @@ export default function PingsRoute(): React.ReactElement {
               text="Microphone access is blocked in system settings. Open HUSHH settings to change it; recording stays disabled until you do."
             />
           ) : null}
-          <RecordingIndicator visible={recorder.state !== 'idle'} durationMs={recorder.durationMs} levels={recorder.levels} />
+          <RecordingIndicator
+            visible={recorder.state !== 'idle'}
+            durationMs={recorder.durationMs}
+            levels={recorder.levels}
+          />
 
           <View style={styles.recorder}>
             <VoiceButton
               state={recorder.state}
               durationMs={recorder.durationMs}
-              accessibilityLabel={recipient ? `record a ${kind} for ${recipient.displayName}` : 'choose a recipient first'}
+              accessibilityLabel={
+                recipient ? `record a ${kind} for ${recipient.displayName}` : 'choose a recipient first'
+              }
               onPressIn={() => {
                 void recorder.start();
               }}
@@ -382,7 +395,10 @@ export default function PingsRoute(): React.ReactElement {
             </Text>
             {pendingRows.map((row) => (
               <View key={row.id} style={styles.pendingRow}>
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textPrimary, flex: 1 }}>
+                <Text
+                  allowFontScaling
+                  style={{ ...theme.typography.caption, color: theme.colors.textPrimary, flex: 1 }}
+                >
                   {row.kind} · {deliveryLabel(row)}
                 </Text>
                 <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
@@ -391,67 +407,17 @@ export default function PingsRoute(): React.ReactElement {
               </View>
             ))}
             <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-              Queued recordings leave this device only after they are accepted by the server. Nothing here is delivered
-              yet.
+              Queued recordings leave this device only after the server accepts them. Nothing here is delivered yet.
             </Text>
           </View>
         ) : null}
 
-        {/* ---- Recipient sheet ---- */}
-        {sheetOpen ? (
-          <View style={styles.sheetBackdrop}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="close recipient list"
-              onPress={() => setSheetOpen(false)}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={[styles.sheet, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
-              <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}>
-                send to
-              </Text>
-              {circle.length === 0 ? (
-                <EmptyState
-                  title="no contacts"
-                  message="Add someone with a QR code or a username before recording."
-                  actionLabel="open circle"
-                  onAction={() => {
-                    setSheetOpen(false);
-                    router.push('/(main)/circle');
-                  }}
-                />
-              ) : (
-                circle.map((contact) => (
-                  <Pressable
-                    key={contact.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`choose ${contact.displayName}`}
-                    onPress={() => {
-                      setRecipientId(contact.userId);
-                      setSheetOpen(false);
-                    }}
-                    style={[styles.sheetRow, { borderColor: theme.colors.border }]}
-                  >
-                    <ContactAvatar displayName={contact.displayName} size={36} verified={contact.verified} />
-                    <View style={styles.recipientText}>
-                      <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                        {contact.displayName}
-                      </Text>
-                      <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                        @{contact.username}
-                        {contact.verified ? ' · verified' : ''}
-                        {contact.fingerprintChanged ? ' · identity changed' : ''}
-                      </Text>
-                    </View>
-                  </Pressable>
-                ))
-              )}
-            </View>
-          </View>
-        ) : null}
-
         {/* ---- Sent pings ---- */}
-        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}>
+        <Text
+          allowFontScaling
+          accessibilityRole="header"
+          style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}
+        >
           sent pings
         </Text>
         {pings.loading ? <LoadingBlock rows={2} /> : null}
@@ -491,6 +457,67 @@ export default function PingsRoute(): React.ReactElement {
           </View>
         ))}
       </ScrollView>
+
+      {/* Recipient picker sits above the scroll view so it covers the screen. */}
+      {sheetOpen ? (
+        <View style={[styles.sheetBackdrop, { backgroundColor: theme.colors.overlay }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="close recipient list"
+            onPress={() => setSheetOpen(false)}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={[styles.sheet, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
+            <Text
+              allowFontScaling
+              accessibilityRole="header"
+              style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}
+            >
+              send to
+            </Text>
+            {circle.length === 0 ? (
+              <EmptyState
+                title="no contacts"
+                message="Add someone with a QR code or a username before recording."
+                actionLabel="open circle"
+                onAction={() => {
+                  setSheetOpen(false);
+                  router.push('/(main)/circle');
+                }}
+              />
+            ) : (
+              circle.map((contact) => (
+                <Pressable
+                  key={contact.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`choose ${contact.displayName}`}
+                  onPress={() => {
+                    setRecipientId(contact.userId);
+                    setSheetOpen(false);
+                  }}
+                  style={[styles.sheetRow, { borderColor: theme.colors.border }]}
+                >
+                  <ContactAvatar displayName={contact.displayName} size={36} verified={contact.verified} />
+                  <View style={styles.recipientText}>
+                    <Text
+                      allowFontScaling
+                      numberOfLines={1}
+                      style={{ ...theme.typography.label, color: theme.colors.textPrimary }}
+                    >
+                      {contact.displayName}
+                    </Text>
+                    <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+                      @{contact.username}
+                      {contact.verified ? ' · verified' : ''}
+                      {contact.fingerprintChanged ? ' · identity changed' : ''}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))
+            )}
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -500,7 +527,15 @@ const styles = StyleSheet.create({
   scroll: { padding: 20, gap: 12, flexGrow: 1 },
   panel: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 10 },
   kindRow: { flexDirection: 'row', gap: 10 },
-  kindChip: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 10, gap: 2, minHeight: 44, justifyContent: 'center' },
+  kindChip: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 10,
+    gap: 2,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   recipientRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, padding: 10 },
   recipientDot: { width: 36, height: 36, borderRadius: 999, borderWidth: 1 },
   recipientText: { flex: 1, gap: 2 },
@@ -514,7 +549,21 @@ const styles = StyleSheet.create({
   pendingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   card: { borderWidth: 1, borderRadius: 20, padding: 12, gap: 8 },
   cardMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  sheetBackdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  sheet: { borderTopWidth: 1, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 10, maxHeight: '70%' },
+  sheetBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    borderTopWidth: 1,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    gap: 10,
+    maxHeight: '70%',
+  },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, padding: 10 },
 });
