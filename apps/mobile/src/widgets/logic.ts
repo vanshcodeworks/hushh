@@ -29,7 +29,7 @@ export const WIDGET_DEEP_LINKS = {
   record: (contactId: string) => `hushh://widget/record/${contactId}`,
   play: (messageId: string) => `hushh://widget/play/${messageId}`,
   reply: (messageId: string) => `hushh://widget/reply/${messageId}`,
-  call: (contactId: string) => `hushh://call/${contactId}`,
+  call: (contactId: string) => `hushh://call-user/${contactId}`,
   presence: () => 'hushh://presence',
 } as const;
 

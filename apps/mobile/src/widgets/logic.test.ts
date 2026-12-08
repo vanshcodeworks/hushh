@@ -10,7 +10,7 @@ import {
 
 describe('widget deepLinkForTarget', () => {
   it('maps per-contact targets to the existing hushh:// routes', () => {
-    expect(deepLinkForTarget('call:contact-1')).toBe('hushh://call/contact-1');
+    expect(deepLinkForTarget('call:contact-1')).toBe('hushh://call-user/contact-1');
     expect(deepLinkForTarget('drop:contact-1')).toBe('hushh://widget/record/contact-1');
     expect(deepLinkForTarget('record:contact-1')).toBe('hushh://widget/record/contact-1');
     expect(deepLinkForTarget('play:msg-1')).toBe('hushh://widget/play/msg-1');
