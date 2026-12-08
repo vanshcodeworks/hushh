@@ -208,7 +208,35 @@ export function registerContacts(app: FastifyInstance, opts: { hub: RealtimeHub 
       requestRow.fromUserId,
       opts.hub.event('contact.accepted', { from: request.auth.sub, requestId: requestRow.id }),
     );
-    return { accepted: true };
+    // Clients parse the full Contact (see GET /contacts); return it so the
+    // accepted peer appears in the list without a refetch.
+    const contactRows = await app.db
+      .select()
+      .from(contacts)
+      .where(and(eq(contacts.ownerId, request.auth.sub), eq(contacts.peerId, requestRow.fromUserId)))
+      .limit(1);
+    const contactRow = contactRows[0];
+    const peerRows = await app.db.select().from(users).where(eq(users.id, requestRow.fromUserId)).limit(1);
+    const peer = peerRows[0];
+    if (!contactRow || !peer) throw notFound('contact');
+    return ContactSchema.parse({
+      id: contactRow.id,
+      userId: peer.id,
+      username: peer.username,
+      displayName: peer.displayName,
+      avatarUrl: peer.avatarUrl,
+      status: peer.status,
+      availability: peer.availability,
+      isFavourite: contactRow.favourite,
+      isBlocked: false,
+      verified: contactRow.verified,
+      fingerprintChanged:
+        contactRow.verifiedFingerprint !== null && current !== contactRow.verifiedFingerprint,
+      fingerprint: current,
+      localNotes: contactRow.localNotes,
+      lastContactAt: contactRow.lastContactAt ? contactRow.lastContactAt.toISOString() : null,
+      createdAt: contactRow.createdAt.toISOString(),
+    });
   });
 
   app.post('/v1/contacts/reject', { preHandler: [app.authenticate] }, async (request) => {
