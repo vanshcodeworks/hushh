@@ -18,6 +18,7 @@ ios/
 .turbo/
 .expo-export/
 dist-artifact/
+.tmp-metro-tmp/
 
 apps/mobile/.expo-export/
 # local credential probes — never commit

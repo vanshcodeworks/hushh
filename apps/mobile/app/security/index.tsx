@@ -1004,7 +1004,7 @@ export default function SecurityRoute(): React.ReactElement {
       ) : null}
 
       {/* ---- Step 2: the confirmation dialog ---- */}
-      <Modal visible transparent animationType="fade" onRequestClose={() => setDialog(null)} statusBarTranslucent>
+      <Modal visible={dialog !== null} transparent animationType="fade" onRequestClose={() => setDialog(null)} statusBarTranslucent>
         <View style={styles.backdropWrap}>
           <Pressable
             accessibilityRole="button"
