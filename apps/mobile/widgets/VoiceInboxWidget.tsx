@@ -1,10 +1,23 @@
 /**
  * VoiceInboxWidget — "HUSHH Voice Inbox".
  *
- * Shows the latest Drop. `play`/`reply` deep-link into the app
- * (`hushh://widget/play/:messageId`) because the widget runtime is isolated: it cannot
- * decrypt the envelope, open the audio file or drive ExoPlayer. All of that happens in the
- * app's playback foreground service after the deep link is handled.
+ * Shows the latest received Drop/Ping (sender, kind, duration) and an unread
+ * count for the scanned inbox page. The Play/Reply buttons carry real
+ * `target`s — `play:{messageId}` / `reply:{messageId}` — which `bridge.ts`
+ * maps to `hushh://widget/play/:messageId` / `hushh://widget/reply/:messageId`,
+ * opening that conversation in the app (the reply route primes the recorder).
+ *
+ * The widget itself cannot decrypt or play: expo-widgets buttons are
+ * broadcasts (see `src/widgets/bridge.ts`), delivered to JS only while the
+ * app process is alive, and the runtime has no key material anyway. So Play
+ * never toggles a fake "playing" state here — the label stays "Play" and the
+ * progress bar stays at whatever the app last pushed (honestly 0).
+ *
+ * Colours below mirror the dark palette in `src/theme/tokens.ts`
+ * (`background`, `surface`, `surfaceElevated`, `primary`, `secondary`,
+ * `onBackground`, `onSurfaceVariant`); the isolated widget runtime cannot
+ * import the theme module, so this in-file copy follows the existing widget
+ * pattern and must be kept in sync by hand.
  *
  * ISOLATED RUNTIME CONTRACT (expo-widgets, Android):
  * - The `'widget'` directive is mandatory.
@@ -17,9 +30,15 @@ import { background, cornerRadius, fillMaxWidth, height, paddingAll, size, width
 import { createWidget } from 'expo-widgets';
 
 export interface VoiceInboxWidgetProps {
+  /** Latest incoming message id; drives the `play:`/`reply:` button targets. */
+  messageId: string;
   senderName: string;
   /** File path inside `widgetsDirectory`; empty string renders a monogram placeholder. */
   senderAvatarPath: string;
+  /** "Drop" | "Ping" | … derived from the message kind in `sync.ts`. */
+  kindLabel: string;
+  /** Unread incoming messages within the scanned page (see `sync.ts`). */
+  unreadCount: number;
   durationSeconds: number;
   unread: boolean;
   playing: boolean;
@@ -62,6 +81,14 @@ const VoiceInboxWidget = (props: VoiceInboxWidgetProps) => {
 
   const label = props.senderName && props.senderName.length > 0 ? props.senderName : 'No Drops yet';
   const hasAvatar = typeof props.senderAvatarPath === 'string' && props.senderAvatarPath.length > 0;
+  const hasMessage = typeof props.messageId === 'string' && props.messageId.length > 0;
+  const safeUnreadCount = Number.isFinite(props.unreadCount) ? Math.max(0, Math.floor(props.unreadCount)) : 0;
+  const kindLabel = props.kindLabel && props.kindLabel.length > 0 ? props.kindLabel : 'Drop';
+  const unreadSuffix =
+    safeUnreadCount > 1 ? ` · ${safeUnreadCount} unread` : safeUnreadCount === 1 ? ' · new' : '';
+  const subLabel = hasMessage
+    ? `${kindLabel} · ${formatDuration(props.durationSeconds)}${unreadSuffix}`
+    : 'Nothing waiting';
 
   /**
    * `target` is a prop the expo-widgets runtime decorator reads to build a button interaction
@@ -125,7 +152,9 @@ const VoiceInboxWidget = (props: VoiceInboxWidgetProps) => {
             ) : null}
           </Row>
           <Spacer modifiers={[height(2)]} />
-          <Text color={colors.textSecondary}>{formatDuration(props.durationSeconds)}</Text>
+          <Text color={colors.textSecondary} maxLines={1}>
+            {subLabel}
+          </Text>
         </Column>
       </Row>
 
@@ -142,18 +171,18 @@ const VoiceInboxWidget = (props: VoiceInboxWidgetProps) => {
 
       <Row modifiers={[fillMaxWidth(), height(buttonHeight)]}>
         <ActionButton
-          onClick={() => ({ playing: !props.playing })}
+          target={hasMessage ? `play:${props.messageId}` : 'play'}
+          onClick={() => ({})}
           colors={{
-            containerColor: props.playing ? colors.elevated : colors.accent,
-            contentColor: props.playing ? colors.textPrimary : '#0E1015',
+            containerColor: colors.accent,
+            contentColor: '#0E1015',
           }}
           modifiers={[height(buttonHeight), fillMaxWidth(1)]}>
-          <Text color={props.playing ? colors.textPrimary : '#0E1015'}>
-            {props.playing ? 'Pause' : 'Play'}
-          </Text>
+          <Text color="#0E1015">Play</Text>
         </ActionButton>
         <Spacer modifiers={[width(8)]} />
         <ActionButton
+          target={hasMessage ? `reply:${props.messageId}` : 'reply'}
           onClick={() => ({})}
           colors={{ containerColor: colors.surface, contentColor: colors.secondary }}
           modifiers={[height(buttonHeight), width(84)]}>
@@ -165,8 +194,11 @@ const VoiceInboxWidget = (props: VoiceInboxWidgetProps) => {
 };
 
 export default createWidget('VoiceInboxWidget', VoiceInboxWidget, {
+  messageId: '',
   senderName: '',
   senderAvatarPath: '',
+  kindLabel: 'Drop',
+  unreadCount: 0,
   durationSeconds: 0,
   unread: false,
   playing: false,

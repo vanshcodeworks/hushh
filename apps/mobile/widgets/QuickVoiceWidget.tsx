@@ -1,10 +1,16 @@
 /**
  * QuickVoiceWidget — "HUSHH Quick Voice".
  *
- * Tapping `record` deep-links into the app (`hushh://widget/record/:contactId`) so the
- * recording foreground service can start under an explicit user action. The widget itself
- * never touches the microphone: it only shows the state the app pushed through
- * `updateSnapshot`. Decryption and playback live in the app's native service, not here.
+ * Tapping Record carries `target="record:{contactId}"`, which `bridge.ts`
+ * maps to `hushh://widget/record/:contactId` → the conversation recorder,
+ * primed for that contact. The widget itself never touches the microphone:
+ * it only shows the contact/availability the app pushed through
+ * `updateSnapshot`, and Record does not flip a fake "recording" label here —
+ * real recording state is owned by the app (see `sync.ts` honest
+ * placeholders) and only arrives when the app opens.
+ *
+ * Colours mirror the dark palette in `src/theme/tokens.ts` (in-file copy;
+ * the isolated runtime cannot import the theme — see VoiceInboxWidget).
  *
  * ISOLATED RUNTIME CONTRACT (expo-widgets, Android):
  * - The `'widget'` directive is mandatory.
@@ -18,9 +24,13 @@ import { background, cornerRadius, fillMaxWidth, height, paddingAll, size, width
 import { createWidget } from 'expo-widgets';
 
 export interface QuickVoiceWidgetProps {
+  /** Selected quick-voice contact id; drives the `record:{contactId}` target. */
+  contactId: string;
   contactName: string;
   /** File path inside `widgetsDirectory`; empty string renders a monogram placeholder. */
   contactAvatarPath: string;
+  /** "available" | "busy" | "offline" | "unavailable" for the selected contact. */
+  availabilityLabel: string;
   recording: boolean;
   durationSeconds: number;
 }
@@ -52,7 +62,16 @@ const QuickVoiceWidget = (props: QuickVoiceWidgetProps) => {
   };
 
   const label = props.contactName && props.contactName.length > 0 ? props.contactName : 'Pick a contact';
-  const timerLabel = props.recording ? `● ${formatDuration(props.durationSeconds)}` : 'not recording';
+  const hasContact = typeof props.contactId === 'string' && props.contactId.length > 0;
+  const availabilityLabel =
+    typeof props.availabilityLabel === 'string' && props.availabilityLabel.length > 0
+      ? props.availabilityLabel
+      : '';
+  const subLabel = props.recording
+    ? `● ${formatDuration(props.durationSeconds)}`
+    : hasContact && availabilityLabel.length > 0
+      ? availabilityLabel
+      : 'not recording';
   const hasAvatar = typeof props.contactAvatarPath === 'string' && props.contactAvatarPath.length > 0;
 
   /**
@@ -114,7 +133,7 @@ const QuickVoiceWidget = (props: QuickVoiceWidgetProps) => {
           </Text>
           <Spacer modifiers={[height(2)]} />
           <Text color={props.recording ? colors.recording : colors.textSecondary} maxLines={1}>
-            {timerLabel}
+            {subLabel}
           </Text>
         </Column>
       </Row>
@@ -123,8 +142,9 @@ const QuickVoiceWidget = (props: QuickVoiceWidgetProps) => {
 
       <Row modifiers={[fillMaxWidth(), height(buttonHeight)]}>
         <ActionButton
+          target={hasContact ? `record:${props.contactId}` : 'record'}
           enabled={!props.recording}
-          onClick={() => ({ recording: true, durationSeconds: 0 })}
+          onClick={() => ({})}
           colors={{ containerColor: colors.accent, contentColor: '#0E1015' }}
           modifiers={[height(buttonHeight), fillMaxWidth(1)]}>
           <Text color="#0E1015">{props.recording ? 'Recording…' : 'Record'}</Text>
@@ -134,6 +154,7 @@ const QuickVoiceWidget = (props: QuickVoiceWidgetProps) => {
           <>
             <Spacer modifiers={[width(8)]} />
             <ActionButton
+              target="cancel"
               onClick={() => ({ recording: false, durationSeconds: 0 })}
               colors={{ containerColor: colors.elevated, contentColor: colors.textPrimary }}
               modifiers={[height(buttonHeight), width(84)]}>
@@ -141,6 +162,7 @@ const QuickVoiceWidget = (props: QuickVoiceWidgetProps) => {
             </ActionButton>
             <Spacer modifiers={[width(8)]} />
             <ActionButton
+              target="send"
               onClick={() => ({ recording: false, durationSeconds: 0 })}
               colors={{ containerColor: colors.recording, contentColor: '#0E1015' }}
               modifiers={[height(buttonHeight), width(84)]}>
@@ -154,8 +176,10 @@ const QuickVoiceWidget = (props: QuickVoiceWidgetProps) => {
 };
 
 export default createWidget('QuickVoiceWidget', QuickVoiceWidget, {
+  contactId: '',
   contactName: '',
   contactAvatarPath: '',
+  availabilityLabel: '',
   recording: false,
   durationSeconds: 0,
 });

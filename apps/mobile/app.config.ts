@@ -94,6 +94,12 @@ const config = {
             description: 'Quick call or Drop for your favourite contacts.',
             android: { targetCellWidth: 4, targetCellHeight: 4, resizeMode: 'both' },
           },
+          {
+            name: 'PresenceWidget',
+            displayName: 'HUSHH Presence',
+            description: 'Your availability at a glance. Tap to cycle it while HUSHH is running.',
+            android: { targetCellWidth: 4, targetCellHeight: 2, resizeMode: 'vertical' },
+          },
         ],
       },
     ],

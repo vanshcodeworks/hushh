@@ -49,33 +49,32 @@ import {
   type Widget,
 } from 'expo-widgets';
 import FavouriteContactsWidget, { type FavouriteWidgetContact } from '../../widgets/FavouriteContactsWidget';
+import PresenceWidget, { type PresenceWidgetProps } from '../../widgets/PresenceWidget';
 import QuickVoiceWidget, { type QuickVoiceWidgetProps } from '../../widgets/QuickVoiceWidget';
 import VoiceInboxWidget, { type VoiceInboxWidgetProps } from '../../widgets/VoiceInboxWidget';
+import { deepLinkForTarget, isWidgetAvailability } from './logic';
 
 export const WIDGET_NAMES = {
   quickVoice: 'QuickVoiceWidget',
   voiceInbox: 'VoiceInboxWidget',
   favourites: 'FavouriteContactsWidget',
+  presence: 'PresenceWidget',
 } as const;
 
-/** Button targets, kept in sync with the `target` props in `apps/mobile/widgets/*.tsx`. */
-export const WIDGET_TARGETS = {
-  record: 'record',
-  cancel: 'cancel',
-  send: 'send',
-  play: 'play',
-  reply: 'reply',
-} as const;
-
-export const WIDGET_DEEP_LINKS = {
-  record: (contactId: string) => `hushh://widget/record/${contactId}`,
-  play: (messageId: string) => `hushh://widget/play/${messageId}`,
-  reply: (messageId: string) => `hushh://widget/reply/${messageId}`,
-  call: (contactId: string) => `hushh://call/${contactId}`,
-} as const;
-
-/** Inbox without a selected Drop: opens the inbox and picks the latest one. */
-export const WIDGET_INBOX_LINK = 'hushh://widget/play';
+// Button targets / deep links live in `./logic` (pure, unit-tested there);
+// re-exported here so existing importers keep working.
+export {
+  WIDGET_DEEP_LINKS,
+  WIDGET_INBOX_LINK,
+  WIDGET_TARGETS,
+  availabilityLabelForWidget,
+  deepLinkForTarget,
+  isWidgetAvailability,
+  kindLabelForWidget,
+  nextAvailability,
+  summarizeInbox,
+  type WidgetAvailability,
+} from './logic';
 
 export type WidgetLink = string;
 
@@ -111,54 +110,11 @@ function nativeWidgetsAvailable(): boolean {
   return widgetsAvailable;
 }
 
-/** Serialize an unknown target into an id, or return null when it is not usable. */
-function parseId(raw: string): string | null {
-  const id = raw.trim();
-  if (id.length === 0) return null;
-  // Ids come from our own snapshot data, but never trust them: they end up in a URI path.
-  if (/[?#\s]/.test(id)) return null;
-  return encodeURIComponent(id);
-}
-
 /**
- * Map a `target` to a deep link. Returns null for targets this build does not handle, so an
- * unknown button press is ignored instead of opening a bogus route.
- *
- * `record`, `play` and `reply` may arrive bare (a button rendered without a selected
- * contact or message) and open the generic screen; `cancel`/`send` never navigate, they
- * only reset widget-local state.
+ * Map a `target` to a deep link — see `./logic` for the mapping itself
+ * (including `presence:cycle`, which intentionally has no link: it is an
+ * in-process `updateMe` call, not navigation).
  */
-export function deepLinkForTarget(target: string): WidgetLink | null {
-  if (typeof target !== 'string' || target.length === 0) return null;
-
-  if (target.startsWith('call:')) {
-    const contactId = parseId(target.slice('call:'.length));
-    return contactId ? WIDGET_DEEP_LINKS.call(contactId) : null;
-  }
-  if (target.startsWith('drop:')) {
-    const contactId = parseId(target.slice('drop:'.length));
-    // A Drop is a recorded message: the same route the plain `record` target uses.
-    return contactId ? WIDGET_DEEP_LINKS.record(contactId) : null;
-  }
-  if (target.startsWith('reply:')) {
-    const messageId = parseId(target.slice('reply:'.length));
-    return messageId ? WIDGET_DEEP_LINKS.reply(messageId) : null;
-  }
-  if (target.startsWith('play:')) {
-    const messageId = parseId(target.slice('play:'.length));
-    return messageId ? WIDGET_DEEP_LINKS.play(messageId) : null;
-  }
-  switch (target) {
-    case WIDGET_TARGETS.record:
-      return WIDGET_DEEP_LINKS.record('');
-    case WIDGET_TARGETS.play:
-      return WIDGET_INBOX_LINK;
-    case WIDGET_TARGETS.reply:
-      return WIDGET_DEEP_LINKS.reply('');
-    default:
-      return null;
-  }
-}
 
 function updateSnapshotSafely(widget: Widget<object>, props: Record<string, unknown>): void {
   if (!nativeWidgetsAvailable()) return;
@@ -172,8 +128,10 @@ function updateSnapshotSafely(widget: Widget<object>, props: Record<string, unkn
 /** Quick Voice: selected contact, recording flag and elapsed seconds. */
 export function updateQuickVoice(props: QuickVoiceWidgetProps): void {
   updateSnapshotSafely(QuickVoiceWidget as unknown as Widget<object>, {
+    contactId: typeof props.contactId === 'string' ? props.contactId : '',
     contactName: props.contactName,
     contactAvatarPath: props.contactAvatarPath ?? '',
+    availabilityLabel: typeof props.availabilityLabel === 'string' ? props.availabilityLabel : '',
     recording: props.recording === true,
     durationSeconds: Number.isFinite(props.durationSeconds) ? Math.max(0, props.durationSeconds) : 0,
   } as unknown as Record<string, unknown>);
@@ -182,8 +140,11 @@ export function updateQuickVoice(props: QuickVoiceWidgetProps): void {
 /** Voice Inbox: latest Drop metadata. Never ciphertext, never a local file path. */
 export function updateInbox(props: VoiceInboxWidgetProps): void {
   updateSnapshotSafely(VoiceInboxWidget as unknown as Widget<object>, {
+    messageId: typeof props.messageId === 'string' ? props.messageId : '',
     senderName: props.senderName,
     senderAvatarPath: props.senderAvatarPath ?? '',
+    kindLabel: typeof props.kindLabel === 'string' && props.kindLabel.length > 0 ? props.kindLabel : 'Drop',
+    unreadCount: Number.isFinite(props.unreadCount) ? Math.max(0, Math.floor(props.unreadCount)) : 0,
     durationSeconds: Number.isFinite(props.durationSeconds) ? Math.max(0, props.durationSeconds) : 0,
     unread: props.unread === true,
     playing: props.playing === true,
@@ -200,7 +161,34 @@ export function updateFavourites(contacts: FavouriteWidgetContact[]): void {
       name: contact.name,
       avatarPath: contact.avatarPath ?? '',
       available: contact.available === true,
+      availabilityLabel:
+        typeof contact.availabilityLabel === 'string' && contact.availabilityLabel.length > 0
+          ? contact.availabilityLabel
+          : contact.available === true
+            ? 'available'
+            : 'offline',
     })),
+  } as unknown as Record<string, unknown>);
+}
+
+/**
+ * Presence: own display name / status / availability.
+ *
+ * Android limitation, honestly: expo-widgets buttons are broadcasts to the
+ * widget provider — there is no direct intent/URL the widget can fire. The
+ * `presence:cycle` tap only reaches JS (and therefore `updateMe`) while the
+ * app process is alive; a killed app loses the tap instead of pretending the
+ * availability changed. The widget never flips its own label locally.
+ */
+export function updatePresence(props: PresenceWidgetProps): void {
+  updateSnapshotSafely(PresenceWidget as unknown as Widget<object>, {
+    displayName: typeof props.displayName === 'string' ? props.displayName : '',
+    status: typeof props.status === 'string' ? props.status : '',
+    availability:
+      typeof props.availability === 'string' && isWidgetAvailability(props.availability)
+        ? props.availability
+        : 'hidden',
+    avatarPath: typeof props.avatarPath === 'string' ? props.avatarPath : '',
   } as unknown as Record<string, unknown>);
 }
 
@@ -272,9 +260,11 @@ export function widgetsSupported(): boolean {
 
 export {
   FavouriteContactsWidget,
+  PresenceWidget,
   QuickVoiceWidget,
   VoiceInboxWidget,
   type FavouriteWidgetContact,
+  type PresenceWidgetProps,
   type QuickVoiceWidgetProps,
   type VoiceInboxWidgetProps,
 };

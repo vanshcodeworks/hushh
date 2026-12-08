@@ -220,7 +220,7 @@ export function NoticeBanner({
 const CALL_PATH = 'call';
 const DROP_PATH = 'drop';
 
-function routeFromHushhUrl(url: string): string | null {
+export function routeFromHushhUrl(url: string): string | null {
   const match = /^hushh:\/\/([^?#]+)/.exec(url) ?? /^hushh:([^?#]+)/.exec(url);
   const raw = match?.[1];
   if (!raw) return null;
@@ -235,6 +235,11 @@ function routeFromHushhUrl(url: string): string | null {
       return id ? `/call/${encodeURIComponent(id)}` : null;
     case DROP_PATH:
       return id ? `/conversation/${encodeURIComponent(id)}` : null;
+    case 'presence':
+      // PresenceWidget "Profile" button: availability is edited on the
+      // profile/home screens; this is the honest fallback when the
+      // in-process presence:cycle tap cannot be delivered.
+      return '/(main)/profile';
     case 'widget': {
       // hushh://widget/play/:dropId and hushh://widget/record/:contactId.
       // Bare targets (no id) come from widgets rendered without a selected
@@ -242,7 +247,9 @@ function routeFromHushhUrl(url: string): string | null {
       const kind = (action ?? '').toLowerCase();
       if (kind === 'play') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
       if (kind === 'record') return id ? `/conversation/${encodeURIComponent(id)}?fromWidget=1` : '/(main)/circle';
-      if (kind === 'reply') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
+      // Reply primes the recorder for that conversation (same ?record=1
+      // convention the conversation screen checks for a voice reply).
+      if (kind === 'reply') return id ? `/conversation/${encodeURIComponent(id)}?record=1` : '/(main)/drops';
       return null;
     }
     default:
