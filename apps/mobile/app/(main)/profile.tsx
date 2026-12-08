@@ -432,7 +432,7 @@ export default function ProfileRoute(): React.ReactElement {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         {/* ---- Identity card ---- */}
         {me.loading ? (
           <Skeleton height={132} />

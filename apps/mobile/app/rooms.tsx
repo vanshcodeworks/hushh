@@ -451,7 +451,7 @@ export default function RoomsRoute(): React.ReactElement {
         </PressableScale>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <NoticeBanner text={notice ?? ''} tone={notice ? 'warn' : 'info'} />
 
         {rooms.loading ? <LoadingBlock rows={3} /> : null}

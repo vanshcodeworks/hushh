@@ -920,7 +920,7 @@ export default function DropsRoute(): React.ReactElement {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         {/* Header: Drops + unread count, and the record action. */}
         <View style={styles.header}>
           <View style={styles.headerTitle}>

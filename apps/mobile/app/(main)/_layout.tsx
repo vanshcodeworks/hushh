@@ -15,6 +15,7 @@
  */
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { WaveLoading } from '~/components/WaveLoading';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '~/design';
@@ -44,7 +45,7 @@ export default function MainLayout(): React.ReactElement {
           justifyContent: 'center',
         }}
       >
-        <ActivityIndicator color={theme.colors.primary} />
+        <WaveLoading />
       </View>
     );
   }

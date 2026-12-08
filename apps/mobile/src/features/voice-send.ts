@@ -21,6 +21,7 @@
  *     (online only, and each screen says so)
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import * as Audio from 'expo-audio';
 import { File } from 'expo-file-system';
 import { isEnabled, stateOf } from '@hushh/config';
@@ -324,6 +325,19 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
     samples.current = [];
     releaseAudioSession();
   }, [releaseAudioSession, stopSampling]);
+
+  // Android pauses MediaRecorder when the app backgrounds; expo-audio then
+  // tries to resume() it on foreground and throws IllegalStateException,
+  // crashing the dev client. Cancel the take on background instead.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' && recorderRef.current.isRecording) {
+        cancel();
+        setNotice('Recording cancelled — the app was backgrounded. Nothing was sent.');
+      }
+    });
+    return () => subscription.remove();
+  }, [cancel]);
 
   const send = useCallback((): Promise<void> => {
     if (sending.current) return Promise.resolve();

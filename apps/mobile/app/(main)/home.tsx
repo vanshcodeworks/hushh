@@ -17,6 +17,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { WaveLoading } from '~/components/WaveLoading';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isEnabled } from '@hushh/config';
@@ -141,7 +142,7 @@ export default function HomeRoute(): React.ReactElement {
   if (!fontsReady) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color={theme.colors.primary} />
+        <WaveLoading />
       </View>
     );
   }

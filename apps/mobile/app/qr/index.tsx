@@ -400,7 +400,7 @@ export default function QrRoute(): React.ReactElement {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <Banner text={notice} />
 
         {me.loading ? <Skeleton height={292} /> : null}

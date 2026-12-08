@@ -528,7 +528,7 @@ export default function ContactRoute(): React.ReactElement {
         />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         {/* ---- Identity ---- */}
         <View style={styles.identity}>
           <Avatar

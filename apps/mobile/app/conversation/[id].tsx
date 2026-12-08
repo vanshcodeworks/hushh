@@ -443,7 +443,7 @@ export default function ConversationRoute(): React.ReactElement {
         <ErrorState message={messages.error} onRetry={messages.reload} />
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView contentContainerStyle={[styles.list, { paddingTop: insets.top + theme.spacing.lg }]}>
         {thread.length === 0 && !messages.loading ? (
           <EmptyState
             title="no drops yet"

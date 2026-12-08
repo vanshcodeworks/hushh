@@ -418,7 +418,7 @@ export default function ScanRoute(): React.ReactElement {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
           Point the camera at someone's HUSSH invite QR. The camera is only used here, and only QR payloads are read —
           nothing else is captured or stored.

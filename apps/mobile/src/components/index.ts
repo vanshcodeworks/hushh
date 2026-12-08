@@ -26,3 +26,4 @@ export * from './SegmentedFilter';
 export * from './DurationChip';
 export * from './TrustCode';
 export * from './WaveformScrubber';
+export * from './WaveLoading';
