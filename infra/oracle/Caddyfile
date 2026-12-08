@@ -10,15 +10,10 @@
 {$DOMAIN} {
 	encode gzip zstd
 
-	# The API holds all REST routes and the WebSocket at /v1/ws.
-	reverse_proxy /v1/* 127.0.0.1:3000
-
-	# WebSocket upgrade headers.
-	@ws {
-		header Connection *Upgrade*
-		header Upgrade websocket
-	}
-	reverse_proxy @ws 127.0.0.1:3000
+	# The API is the only service on this hostname: proxy everything
+	# (REST /v1/*, /health, /ready, and the WebSocket at /v1/ws, whose
+	# upgrade is handled by reverse_proxy automatically).
+	reverse_proxy 127.0.0.1:3000
 
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -28,6 +23,3 @@
 		-Server
 	}
 }
-
-# Fallback for local testing without TLS (not for production):
-# http://<vm-ip>:3000 also reaches the API directly when nothing else binds 3000.
