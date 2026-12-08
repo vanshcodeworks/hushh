@@ -216,6 +216,9 @@ export const messages = pgTable(
     readAt: timestamp('read_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** Room pin (migration 0001); null = not pinned. */
+    pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+    pinnedBy: uuid('pinned_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (table) => [
     index('messages_recipient_idx').on(table.recipientId, table.createdAt),

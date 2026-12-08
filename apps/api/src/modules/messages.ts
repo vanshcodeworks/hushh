@@ -9,6 +9,7 @@ import {
   MediaUploadResponseSchema,
   ListMessagesQuerySchema,
   MessageSchema,
+  PinMessageRequestSchema,
   ReceiptRequestSchema,
   ReactionRequestSchema,
 } from '@hushh/contracts';
@@ -151,6 +152,15 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
         )
         .limit(1);
       if (member.length === 0) throw forbidden('you are not a member of this room');
+
+      if (body.replyToId) {
+        // A room reply must point at a Drop in the same room; a dangling or
+        // cross-room replyToId would render as a reply to nothing.
+        const target = await app.db.select().from(messages).where(eq(messages.id, body.replyToId)).limit(1);
+        if (!target[0] || target[0].roomId !== body.roomId) {
+          throw badRequest('replyToId must reference a Drop in this room');
+        }
+      }
     }
 
     const media = await app.db
@@ -228,8 +238,16 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
         unreadOnly: rawQuery.unreadOnly === 'true',
       });
 
+      // Room Drops have no single recipient, so the 1:1 participant filter
+      // would hide everyone else's room Drops from a member. Listing a room
+      // requires membership and then sees the room's Drops (not only one's own).
+      if (query.roomId && !(await isRoomMember(app, query.roomId, request.auth.sub))) {
+        throw forbidden('you are not a member of this room');
+      }
       const conditions = [
-        or(eq(messages.recipientId, request.auth.sub), eq(messages.senderId, request.auth.sub)),
+        query.roomId
+          ? eq(messages.roomId, query.roomId)
+          : or(eq(messages.recipientId, request.auth.sub), eq(messages.senderId, request.auth.sub)),
         isNull(messages.deletedAt),
       ];
       if (query.kind) conditions.push(eq(messages.kind, query.kind));
@@ -279,7 +297,7 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
       const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
       const message = rows[0];
       if (!message) throw notFound('message');
-      if (message.senderId !== request.auth.sub && message.recipientId !== request.auth.sub) {
+      if (!(await canAccessMessage(app, request.auth.sub, message))) {
         throw forbidden('you are not a participant of this message');
       }
       return toMessage(app, message);
@@ -295,7 +313,16 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
       const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
       const message = rows[0];
       if (!message) throw notFound('message');
-      if (message.recipientId !== request.auth.sub) throw forbidden('only the recipient may send a receipt');
+      // 1:1: only the recipient. Room Drop: any member except the sender —
+      // the per-user row below is their individual listened/delivered state.
+      const isDirectRecipient = message.recipientId === request.auth.sub;
+      const isRoomRecipient =
+        message.roomId !== null &&
+        message.senderId !== request.auth.sub &&
+        (await isRoomMember(app, message.roomId, request.auth.sub));
+      if (!isDirectRecipient && !isRoomRecipient) {
+        throw forbidden('only the recipient or a room member may send a receipt');
+      }
 
       await app.db
         .insert(app.schema.messageReceipts)
@@ -307,9 +334,15 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
         })
         .onConflictDoNothing();
 
+      // The global deliveredAt/readAt columns describe the single 1:1
+      // recipient; patching them for a multi-recipient room Drop would claim
+      // "read" for everyone after the first member's receipt. Room state is
+      // exposed per member via `receipts` instead.
       const patch: Record<string, unknown> = {};
-      if (body.type === 'delivered' && !message.deliveredAt) patch.deliveredAt = new Date(body.at);
-      if (body.type === 'read' && !message.readAt) patch.readAt = new Date(body.at);
+      if (isDirectRecipient) {
+        if (body.type === 'delivered' && !message.deliveredAt) patch.deliveredAt = new Date(body.at);
+        if (body.type === 'read' && !message.readAt) patch.readAt = new Date(body.at);
+      }
       if (Object.keys(patch).length > 0) {
         await app.db.update(messages).set(patch).where(eq(messages.id, message.id));
       }
@@ -338,7 +371,7 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
       const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
       const message = rows[0];
       if (!message) throw notFound('message');
-      if (message.senderId !== request.auth.sub && message.recipientId !== request.auth.sub) {
+      if (!(await canAccessMessage(app, request.auth.sub, message))) {
         throw forbidden('you are not a participant of this message');
       }
       await app.db
@@ -346,6 +379,30 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
         .values({ messageId: message.id, userId: request.auth.sub, emoji: body.emoji })
         .onConflictDoNothing();
       return toMessage(app, message);
+    },
+  );
+
+  app.post(
+    '/v1/drops/:id/pin',
+    { preHandler: [app.authenticate] },
+    async (request) => {
+      const params = request.params as { id: string };
+      const body = PinMessageRequestSchema.parse(request.body ?? {});
+      const rows = await app.db.select().from(messages).where(eq(messages.id, params.id)).limit(1);
+      const message = rows[0];
+      if (!message) throw notFound('message');
+      if (!message.roomId) throw badRequest('only room Drops can be pinned');
+      if (!(await isRoomMember(app, message.roomId, request.auth.sub))) {
+        throw forbidden('you are not a member of this room');
+      }
+      // One pin timestamp per Drop (the room UI surfaces the pinned set);
+      // any member may pin/unpin, recorded in pinnedBy for audit.
+      await app.db
+        .update(messages)
+        .set(body.pinned ? { pinnedAt: new Date(), pinnedBy: request.auth.sub } : { pinnedAt: null, pinnedBy: null })
+        .where(eq(messages.id, message.id));
+      const updated = await app.db.select().from(messages).where(eq(messages.id, message.id)).limit(1);
+      return toMessage(app, updated[0]!);
     },
   );
 
@@ -421,6 +478,23 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
   );
 }
 
+async function isRoomMember(app: FastifyInstance, roomId: string, userId: string): Promise<boolean> {
+  const rows = await app.db
+    .select({ userId: app.schema.roomMembers.userId })
+    .from(app.schema.roomMembers)
+    .where(and(eq(app.schema.roomMembers.roomId, roomId), eq(app.schema.roomMembers.userId, userId)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+type MessageRow = typeof messages.$inferSelect;
+
+async function canAccessMessage(app: FastifyInstance, userId: string, message: MessageRow): Promise<boolean> {
+  if (message.senderId === userId || message.recipientId === userId) return true;
+  if (message.roomId) return isRoomMember(app, message.roomId, userId);
+  return false;
+}
+
 async function canReadMedia(
   app: FastifyInstance,
   userId: string,
@@ -430,10 +504,10 @@ async function canReadMedia(
   if (ownerId === userId) return true;
   const referenced = await app.db.select().from(messages).where(eq(messages.objectId, objectId));
   if (referenced.length === 0) return false;
-  return referenced.some((m) => {
-    if (m.senderId === userId || m.recipientId === userId) return true;
-    return false;
-  });
+  for (const m of referenced) {
+    if (await canAccessMessage(app, userId, m)) return true;
+  }
+  return false;
 }
 
 async function canReadMediaByKey(
@@ -446,14 +520,24 @@ async function canReadMediaByKey(
   if (!object) return false;
   if (object.ownerId === userId) return true;
   const referenced = await app.db.select().from(messages).where(eq(messages.objectId, object.id));
-  return referenced.some((m) => m.senderId === userId || m.recipientId === userId);
+  for (const m of referenced) {
+    if (await canAccessMessage(app, userId, m)) return true;
+  }
+  return false;
 }
 
 export async function toMessage(app: FastifyInstance, row: typeof messages.$inferSelect) {
-  const reactions = await app.db
-    .select()
-    .from(app.schema.messageReactions)
-    .where(eq(app.schema.messageReactions.messageId, row.id));
+  const [reactions, receiptRows] = await Promise.all([
+    app.db
+      .select()
+      .from(app.schema.messageReactions)
+      .where(eq(app.schema.messageReactions.messageId, row.id)),
+    app.db
+      .select()
+      .from(app.schema.messageReceipts)
+      .where(eq(app.schema.messageReceipts.messageId, row.id))
+      .orderBy(app.schema.messageReceipts.at),
+  ]);
   return MessageSchema.parse({
     id: row.id,
     kind: row.kind,
@@ -470,6 +554,8 @@ export async function toMessage(app: FastifyInstance, row: typeof messages.$infe
     deliveredAt: row.deliveredAt ? row.deliveredAt.toISOString() : null,
     readAt: row.readAt ? row.readAt.toISOString() : null,
     reactions: reactions.map((r) => r.emoji),
+    receipts: receiptRows.map((r) => ({ userId: r.userId, type: r.type, at: r.at.toISOString() })),
+    pinnedAt: row.pinnedAt ? row.pinnedAt.toISOString() : null,
   });
 }
 
@@ -480,15 +566,27 @@ export async function toMessage(app: FastifyInstance, row: typeof messages.$infe
 export async function toMessages(app: FastifyInstance, rows: (typeof messages.$inferSelect)[]) {
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
-  const reactionRows = await app.db
-    .select()
-    .from(app.schema.messageReactions)
-    .where(inArray(app.schema.messageReactions.messageId, ids));
+  // One batched query each for reactions and receipts (same reason as the
+  // reactions batch below: a 50-row room page must not cost 100 round trips).
+  const [reactionRows, receiptRows] = await Promise.all([
+    app.db.select().from(app.schema.messageReactions).where(inArray(app.schema.messageReactions.messageId, ids)),
+    app.db
+      .select()
+      .from(app.schema.messageReceipts)
+      .where(inArray(app.schema.messageReceipts.messageId, ids))
+      .orderBy(app.schema.messageReceipts.at),
+  ]);
   const byMessage = new Map<string, string[]>();
   for (const reaction of reactionRows) {
     const bucket = byMessage.get(reaction.messageId) ?? [];
     bucket.push(reaction.emoji);
     byMessage.set(reaction.messageId, bucket);
+  }
+  const receiptsByMessage = new Map<string, { userId: string; type: string; at: string }[]>();
+  for (const receipt of receiptRows) {
+    const bucket = receiptsByMessage.get(receipt.messageId) ?? [];
+    bucket.push({ userId: receipt.userId, type: receipt.type, at: receipt.at.toISOString() });
+    receiptsByMessage.set(receipt.messageId, bucket);
   }
   return rows.map((row) =>
     MessageSchema.parse({
@@ -507,6 +605,8 @@ export async function toMessages(app: FastifyInstance, rows: (typeof messages.$i
       deliveredAt: row.deliveredAt ? row.deliveredAt.toISOString() : null,
       readAt: row.readAt ? row.readAt.toISOString() : null,
       reactions: byMessage.get(row.id) ?? [],
+      receipts: receiptsByMessage.get(row.id) ?? [],
+      pinnedAt: row.pinnedAt ? row.pinnedAt.toISOString() : null,
     }),
   );
 }
