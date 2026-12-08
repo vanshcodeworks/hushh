@@ -24,8 +24,11 @@
 | `apps/mobile/widgets/FavouritesWidget.tsx` | `FavouriteContactsWidget` layout ("HUSSH Circle"). Call/Drop per contact. Currently dead code. |
 | `apps/mobile/widgets/FavouriteContactsWidget.tsx` | The copy the bridge actually imports. See "Duplicate widget registration". |
 | `apps/mobile/src/widgets/bridge.ts` | The only app↔widget boundary. Snapshot pushes + target→deep-link mapping. |
+| `apps/mobile/src/widgets/sync.ts` | Widget snapshots: reads inbox/favourites/quick-voice data and pushes it through the bridge. Plus the avatar copy into `widgetsDirectory`. |
 | `apps/mobile/src/native/index.ts` | Native barrel: `HushhNativeModule` (Keystore) + the widget bridge. |
 | `apps/mobile/modules/hushh-native/` | Local Expo module: `HushhNativeModule.kt`, `expo-module.config.json`, `android/build.gradle`. |
+| `apps/mobile/modules/hushh-native/src/main/java/io/hushh/native/RecordingService.kt` | Microphone foreground service. Visible notification while the mic is live. Not started by anything yet. |
+| `apps/mobile/modules/hushh-native/src/main/java/io/hushh/native/PlaybackService.kt` | Media playback foreground service. Plays a file path it is handed. Does not decrypt. Not started by anything yet. |
 | `apps/mobile/plugins/withHushhNative.js` | Config plugin: manifest permissions + foreground service declarations. |
 
 ## Widget runtime constraints (expo-widgets SDK 58, Android)
@@ -89,36 +92,156 @@ only always-works state change, and the deep link is the only reliable "wake the
 | **Battery optimization / OEM killers** (Xiaomi, Huawei, Oppo, Samsung) | Widgets survive (they are a system surface), but the app process may be killed so the JS listener never runs. | The deep link is the recovery path: it cold-starts the app. Do not rely on the app being alive to keep the widget accurate. |
 | **Launcher does not redraw** | `updateSnapshot` returns without error but the launcher keeps the old frame. | `Widget#reload()` forces a re-render; call it after a snapshot that changed render topology (not just values). There is no timeline API on Android, so a periodic re-push is the only refresh mechanism. |
 | **Expo Go / module missing** | `expo-widgets` and `HushhNative` are unavailable. | Every call in `src/widgets/bridge.ts` and `src/native/index.ts` is wrapped in try/catch, and `hushhNativeAvailable()` lets the UI say "rebuild required" instead of crashing. |
-| **Avatar missing from `widgetsDirectory`** | A stale or missing file renders as nothing. | Each widget renders a monogram placeholder when the path is empty. Write avatars into `widgetsDirectory` from the app and reference them by path; never reference a file inside the app sandbox. |
+| **Avatar missing from `widgetsDirectory`** | A stale or missing file renders as nothing. | Each widget renders a monogram placeholder when the path is empty. `src/widgets/sync.ts` copies avatars into `widgetsDirectory` as `avatar-<contactId>.png` and references them by path; never reference a file inside the app sandbox. |
 
-## Recording and playback foreground-service plan
+## Widget snapshot sync (`src/widgets/sync.ts`)
 
-Both services are **planned, not implemented**. The manifest entries already exist
-(`withHushhNative.js` writes `io.hushh.native.RecordingService` and
-`io.hushh.native.PlaybackService`); the Kotlin classes do not exist yet. A manifest entry
-pointing at a missing class does not block installation, but starting one throws
-`ClassNotFoundException`, so nothing must start these services until the classes land.
+Before this module existed, `updateInbox` / `updateFavourites` / `updateQuickVoice` were never
+called, so every widget rendered its empty placeholder forever: "Pick a contact", "No Drops
+yet", "No favourites yet". `pushWidgetSnapshots()` is the missing caller.
 
-### Recording service
+| Widget | Data | Pushed value |
+|---|---|---|
+| `VoiceInboxWidget` | newest **incoming** Drop (`senderId !== me`) + its sender | `senderName`, `durationSeconds` from `durationMs`, `unread = readAt === null` |
+| `FavouriteContactsWidget` | contacts with `isFavourite` and not `isBlocked` | `name`, `available = availability === 'available'`, `avatarPath` |
+| `QuickVoiceWidget` | the selected quick-voice contact (or a resolved default) | `contactName`, `contactAvatarPath`, `recording: false`, `durationSeconds: 0` |
 
-- Type `microphone`, `exported=false`, started only from an explicit user action.
-  Startable from the `QuickVoiceWidget` `record` tap (via the deep link) or the in-app
-  record button.
-- Ongoing notification for the whole session; the notification is the user's contract that
-  the mic is live. No silent capture.
-- Holds a `PARTIAL_WAKE_LOCK` so recording survives a screen-off.
-- On `send`: encrypt locally, write an outbox row, stop the service, let `flushOutbox`
-  deliver. On `cancel`: discard the buffer, stop the service.
-- Service must survive a configuration change and be stoppable from the notification.
+When it runs:
 
-### Playback service
+1. **On realtime events** — `drop.sent`, `drop.delivered`, `drop.read`, `drop.played`,
+   `drop.expired`, `contact.*`, `identity.changed`, `presence.updated`, `device.revoked`.
+   Call signalling, ICE, waves, capsules and rooms are ignored: they change nothing a
+   widget renders, and a push that produces an identical snapshot is wasted battery.
+2. **On every app-foreground transition** (`AppState` → `active`).
+3. **Once shortly after the app becomes authed** — a cold start would otherwise leave the
+   widgets on their placeholder until the first Drop arrives.
+4. **After a send attempt** — `app/_layout.tsx` pushes after `flushOutbox()` settles,
+   whether it succeeded or not. A failed flush leaves the previous snapshot in place
+   rather than claiming a delivery that did not happen.
 
-- Type `mediaPlayback`, `exported=false`, started from the `VoiceInboxWidget` `play` tap.
-- Pipeline: fetch the encrypted envelope → unwrap the seed through `HushhNativeModule` →
-  decrypt with `@hushh/crypto` → hand plaintext Opus to the audio player. The decrypted
-  buffer is never written to disk.
-- MediaSession so the lock screen and headset controls work.
-- Play-once Drops: no local file, no seek-back, session ends with the notification.
+Events are coalesced (600 ms window, one in-flight push, one queued re-run), so a burst of
+receipts costs one round trip instead of one per event.
+
+Avatars are the only file I/O. `Contact.avatarUrl` is a remote URL and the widget host can
+read nothing outside `widgetsDirectory`, so each avatar is downloaded to
+`avatar-<contactId>.png` inside that directory. `avatar-sources.json` (same directory)
+records the URL each file came from: an avatar that changed on the server is re-downloaded
+instead of being served stale, a contact that lost their avatar has the cached file
+deleted (so the widget falls back to a monogram), and a failed download is removed so a
+truncated PNG never masquerades as an avatar. With no `widgetsDirectory` — Expo Go, web —
+every avatar resolves to `''` and the monograms render.
+
+**Never fabricated.** `recording`, `playing` and `progress` are always `false` / `0`.
+Neither `RecordingService` nor `PlaybackService` reports state back to JS, so the widget
+cannot know that audio is being captured or played; it says "not recording" instead of
+claiming a state it does not have. `updateQuickVoice({ recording: true })` becomes
+truthful only when a service state bridge exists.
+
+**Failure model.** A failed load never overwrites good data: if `/drops` fails but
+`/contacts` succeeds, the favourites list is still refreshed and the inbox keeps its last
+snapshot, because presenting "no Drops" as a fact is worse than showing the previous one.
+Offline, nothing is pushed at all. The only path that clears the widgets is
+`pushEmptyWidgets()`, called when the session is gone (auth lost, revoked device) — a
+previous account's contacts must not stay on the home screen.
+
+## Recording and playback foreground services
+
+Both classes now exist. Both are **implemented, unreachable, and never executed**:
+
+- **implemented** — each one starts, does its job, and stops on its own terms;
+- **unreachable** — no code starts either service. `HushhNativeModule` exposes no
+  `startRecording` / `startPlayback` function, no `BroadcastReceiver` registers, and no
+  Intent is sent from JS. Declaring a service in the manifest cannot crash the app; only
+  starting it can, and nothing starts it;
+- **never executed** — the Kotlin module has never been compiled (no `expo prebuild`, no
+  Gradle build in this repo).
+
+Wiring them up means adding one function to `HushhNativeModule.kt` (a `start…`/`stop…`
+pair that sends the Intent) and calling it from the JS deep-link handlers. That touches two
+files this change does not own, so it is a TODO and not a claim.
+
+### RecordingService — what it does
+
+- Type `microphone`, `exported=false`. Started only by `ACTION_START` with
+  `EXTRA_OUTPUT_PATH`; stopped by `ACTION_STOP` (keep the file) or `ACTION_CANCEL`
+  (delete the file). There is no `BOOT_COMPLETED` receiver, no push handler and no timer,
+  so **no silent background recording** is possible from this class.
+- `MediaRecorder` with the `MIC` source, MPEG_4/AAC, into the path the caller chose. The
+  path must be a plain absolute path inside this app's `filesDir` / `cacheDir`: a
+  `content://` or `http://` URI would be handed to `MediaRecorder` as a URL, and a path
+  outside the sandbox would write into a shared location. Both are rejected.
+- Ongoing notification on `hushh-recording` for exactly as long as the microphone is live.
+  The notification *is* the user's contract that the mic is on; it carries a Stop action
+  that maps to `ACTION_STOP`.
+- A `PARTIAL_WAKE_LOCK` (1 h cap, ref-count-free) so a screen-off recording is not
+  truncated mid-write.
+- No encryption, no upload, no outbox row, no API call, no Keystore access. The plaintext
+  recording file belongs to the caller; the service deletes it only on cancel.
+- `START_NOT_STICKY`: a recording killed with the process is never silently restarted.
+  The user watches the notification disappear and the app reports the failure.
+
+### PlaybackService — what it does
+
+- Type `mediaPlayback`, `exported=false`. Started by a start intent carrying
+  `EXTRA_FILE_PATH` (and optional `EXTRA_TITLE`); controlled by `ACTION_PLAY`,
+  `ACTION_PAUSE`, `ACTION_STOP`. A start with no readable file path stops the service
+  instead of showing a "playback" of nothing.
+- `MediaPlayer` with `USAGE_MEDIA` / `CONTENT_TYPE_SPEECH`, `prepareAsync()` (no I/O on the
+  main thread), `isLooping = false`, ends with `stopPlayback()` on completion or error.
+- A `MediaSession` marked active with a `PlaybackState`, and a `MediaStyle` notification
+  bound to that session's token, so the lock screen and anything else that talks to the
+  active session drives the same play/pause/stop implementation. Its `onMediaButtonEvent`
+  callback handles a routed media button; nothing routes one today (no
+  `setMediaButtonReceiver`, and a receiver would have to be declared in the manifest,
+  which this change does not touch).
+- **It does not decrypt.** Its KDoc says so at the top, because the temptation is real: a
+  playback service sitting next to a Keystore module looks like the natural place to add a
+  decrypt step. It has no Keystore access, no `@hushh/crypto` and no network, and it plays
+  a file path the app already decrypted.
+
+### Why the widget cannot decrypt (and neither can these services)
+
+The widget runtime is isolated: no RN context, no microphone, no network, no file access
+outside `widgetsDirectory`, no key material. The native services are not isolated, but they
+are deliberately *narrow*: the recording service holds a microphone, the playback service
+holds a player, and neither holds the identity seed.
+
+The seed is wrapped by `HushhNativeModule` and unwrapped inside
+`src/services/secure-key-store.ts` / `crypto-adapter.ts`, in JS, with the app's own process.
+The ciphertext never crosses into `widgetsDirectory`, never crosses into a notification,
+and never crosses into either service. The only thing that crosses the boundary is a
+**plaintext display string** (a name, a duration, an availability dot) for the widget, and
+a **plaintext file path** for the playback service.
+
+Two concrete reasons, not just policy:
+
+1. A widget or service that could decrypt would have to hold derived key material for the
+   whole session. `HushhNativeModule` exposes exactly four functions — wrap, unwrap,
+   delete, report hardware backing — and unwrap is meant to be called once per operation,
+   by code that is already running as the user.
+2. The widget host redraws from stored props at times the app does not choose (reboot,
+   force-stop, a launcher gesture). Any state it could derive from ciphertext is state that
+   outlives the app's ability to explain it. `widgetsDirectory` is world-readable by the
+   widget host for the same reason; it is a display cache, never a key store.
+
+### Notification channels
+
+| Channel id | Name | Importance | Owner |
+|---|---|---|---|
+| `hushh-recording` | Recording | LOW (ongoing, no sound) | `RecordingService` |
+| `hushh-playback` | Drop playback | LOW (ongoing, no sound) | `PlaybackService` |
+| `hushh-drops` | New Drops | DEFAULT | push delivery |
+| `hushh-calls` | Incoming calls | MAX (already configured in `src/services/notifications.ts`) | call signaling |
+
+The ids, display names and importance values in the Kotlin companion objects must stay
+byte-identical to this table. Channel importance is fixed when the channel is first
+created; changing it later does not retroactively move an existing channel on any Android
+version, so a channel created with the wrong importance stays wrong until the app is
+reinstalled.
+
+Neither service has a dedicated monochrome notification icon (none exists in
+`modules/hushh-native`), so both use `applicationInfo.icon`. That renders, but a proper
+small icon is a TODO, not a claim.
 
 ### Notification channels
 
@@ -140,19 +263,41 @@ Nothing in this document has been executed on hardware. That is not a caveat abo
 detail, it is the status of the whole surface:
 
 - no widget has been placed on a home screen and refreshed;
+- no pushed snapshot has been rendered by a real widget host;
+- no avatar has been written into `widgetsDirectory` and rendered by the widget host;
+- `pushWidgetSnapshots()` has never run on a device: the API calls, the avatar copy, the
+  `exp updateSnapshot` handshake and the launcher redraw are all unexercised;
 - no recording or playback foreground service has been started;
 - no `hushh://widget/record/:contactId` deep link has been opened from a widget tap;
-- no avatar has been written into `widgetsDirectory` and rendered by the widget host;
 - `HushhNativeModule.generateWrappedSeed` / `unwrapSeed` / `deleteAlias` /
   `isHardwareBacked` have never been called from JS on a device;
-- the Kotlin module has never been compiled (no `expo prebuild` has been run, no Gradle
-  build has been executed);
+- the Kotlin module has never been compiled. No `expo prebuild` has been run and no Gradle
+  build has been executed, so `RecordingService.kt` and `PlaybackService.kt` are
+  *unverified by any compiler*. They were checked mechanically for balanced delimiters and
+  read against the framework API levels (`Notification.Builder`, `NotificationChannel`,
+  `MediaSession`, `MediaPlayer`, `MediaRecorder`, `ServiceInfo.FOREGROUND_SERVICE_TYPE_*`),
+  which is not the same thing as compiling. Expect to fix names or imports on the first
+  build;
 - `hardwareBacked` has never been observed on a real TEE or StrongBox;
 - no OEM battery-optimization behaviour has been tested.
 
 `docs/architecture/VERIFICATION_MATRIX.md` rows 8 and 9 (widget play bridge, favourite
 contact widgets) remain "not verified" until a device test exists. Do not mark them done
 because the code exists.
+
+What a device test would have to show, in order, before any of this may be called working:
+
+1. `npx expo prebuild --platform android` and a Gradle build that compiles the Kotlin
+   module (this is the first real check of both services).
+2. A placed widget that shows a real sender name, a real duration and a real avatar, after
+   a foreground push.
+3. A widget tap that opens the app through `hushh://widget/play/:messageId`.
+4. A recording notification that appears when the mic opens and disappears when it closes —
+   which requires wiring the service up first (see "unreachable" above).
+5. A reboot, a force-stop, and a battery-optimization kill, followed by a check of what the
+   widget still shows.
+6. `startForegroundService()` on Android 14 (API 34), where the `foregroundServiceType` must
+   match the permission and the type passed at start time.
 
 ## Duplicate widget registration
 

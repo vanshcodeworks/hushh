@@ -42,8 +42,8 @@ App → Environment variables (mark every one **secure**):
 
 | Name | Value |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | `https://<ip>.nip.io` or `https://api.<domain>` |
-| `EXPO_PUBLIC_WS_URL` | `wss://<ip>.nip.io` or `wss://api.<domain>` |
+| `EXPO_PUBLIC_API_URL` | `https://api.vanshcodeworks.com` |
+| `EXPO_PUBLIC_WS_URL` | `wss://api.vanshcodeworks.com` |
 | `EXPO_PUBLIC_APP_ENV` | `production` |
 
 Codemagic substitutes these into the build; `app.config.ts` reads them at build

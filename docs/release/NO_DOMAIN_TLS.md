@@ -1,5 +1,10 @@
 # No domain? Free HTTPS with nip.io
 
+You *do* have a domain (anshcodeworks.com) — use it: see DNS_AND_TLS.md.
+This page is the fallback for when no domain is available at all.
+
+# No domain? Free HTTPS with nip.io
+
 You do not need to buy a domain. The VM's **public IP** becomes a working
 hostname through `nip.io`, a free wildcard DNS service:
 

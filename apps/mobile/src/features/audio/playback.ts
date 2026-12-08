@@ -336,6 +336,30 @@ export function releaseAudioFocus(owner: PlaybackOwner): void {
   if (activeOwner === owner) activeOwner = null;
 }
 
+/** Inputs for the honest status line a screen shows instead of a player. */
+export interface PlaybackStatusInput {
+  loading: boolean;
+  expired: boolean;
+  consumed: boolean;
+  /** Any string; only the known phases are interpreted, the rest return `null`. */
+  phase: string;
+  error: string | null;
+}
+
+/**
+ * One-line copy for a Drop that is not playing. Returns `null` when the Drop
+ * should be shown with live controls (idle, playing or paused), so callers can
+ * render the status line only when there is something to say.
+ */
+export function playbackStatusCopy(input: PlaybackStatusInput): string | null {
+  if (input.loading) return 'downloading and decrypting…';
+  if (input.phase === 'expired' || input.expired) return 'expired';
+  if (input.phase === 'unavailable') return 'not available for this device';
+  if (input.phase === 'consumed' || input.consumed) return 'played once · deleted';
+  if (input.phase === 'error') return input.error ?? 'could not play this drop';
+  return null;
+}
+
 /**
  * Download, decrypt and stage one Drop for playback.
  *

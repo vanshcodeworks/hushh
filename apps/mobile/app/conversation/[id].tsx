@@ -38,7 +38,8 @@ import {
   type VoiceButtonState,
 } from '~/components';
 import { useTheme } from '~/theme';
-import { useDropPlayback, type DropPlaybackPhase } from '~/hooks/useDropPlayback';
+import { playbackStatusCopy } from '~/features/audio/playback';
+import { useDropPlayback } from '~/hooks/useDropPlayback';
 import {
   LoadingBlock,
   NoticeBanner,
@@ -70,22 +71,6 @@ function levelFromMetering(value: number | undefined): number {
   return Math.min(1, Math.max(0, (value + 60) / 60));
 }
 
-/** One-line status for a Drop that cannot be played right now. */
-function statusCopy(playback: {
-  loading: boolean;
-  expired: boolean;
-  consumed: boolean;
-  phase: DropPlaybackPhase;
-  error: string | null;
-}): string | null {
-  if (playback.loading) return 'downloading and decrypting…';
-  if (playback.phase === 'expired' || playback.expired) return 'expired';
-  if (playback.phase === 'unavailable') return 'not available for this device';
-  if (playback.phase === 'consumed' || playback.consumed) return 'played once · deleted';
-  if (playback.phase === 'error') return playback.error ?? 'could not play this drop';
-  return null;
-}
-
 /**
  * A Drop in the thread. Received Drops are playable (real download + decryption
  * + temporary cache file); outgoing Drops are not, because their content key is
@@ -110,7 +95,7 @@ function ThreadBubble({
   const playback = useDropPlayback(outgoing ? null : message, { preferredFingerprint });
 
   const playable = !outgoing && !playback.expired;
-  const status = statusCopy(playback);
+  const status = playbackStatusCopy(playback);
 
   return (
     <Pressable

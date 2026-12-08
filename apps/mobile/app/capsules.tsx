@@ -88,6 +88,13 @@ export default function CapsulesRoute(): React.ReactElement {
   const deliverAt = new Date(Date.now() + offsetMs);
   const deliverInFuture = deliverAt.getTime() > Date.now() + 30_000;
 
+  const steps: readonly { label: string; value: number; setter: (next: number) => void; max: number; wrap: boolean }[] = [
+    { label: 'days', value: days, setter: setDays, max: MAX_STEP.days, wrap: false },
+    { label: 'hours', value: hours, setter: setHours, max: MAX_STEP.hours, wrap: true },
+    { label: 'min', value: minutes, setter: setMinutes, max: MAX_STEP.minutes, wrap: true },
+  ];
+  const STEPS = steps;
+
   const onCaptured = async (recording: EncryptedAudio): Promise<void> => {
     if (!recipient) {
       setNotice({ text: 'Choose a recipient before scheduling.', tone: 'warn' });
@@ -157,9 +164,12 @@ export default function CapsulesRoute(): React.ReactElement {
     wrap: boolean,
   ): void => {
     const next = value + delta;
-    if (wrap) setter((next + max + 1) % (max + 1));
-    else setter(Math.min(max, Math.max(0, next)));
-    if (delta < 0 && next < 0) setter(0);
+    if (wrap) {
+      const span = max + 1;
+      setter(((next % span) + span) % span);
+    } else {
+      setter(Math.max(0, Math.min(max, next)));
+    }
   };
 
   const reschedule = async (capsule: Capsule): Promise<void> => {
@@ -285,13 +295,7 @@ export default function CapsulesRoute(): React.ReactElement {
               deliver in
             </Text>
             <View style={styles.stepperRow}>
-              {(
-                [
-                  { label: 'days', value: days, setter: setDays, max: MAX_STEP.days },
-                  { label: 'hours', value: hours, setter: setHours, max: MAX_STEP.hours, wrap: true },
-                  { label: 'min', value: minutes, setter: setMinutes, max: MAX_STEP.minutes, wrap: true },
-                ] as const
-              ).map((field) => (
+              {STEPS.map((field) => (
                 <View key={field.label} style={styles.stepper}>
                   <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
                     {field.label}
@@ -301,7 +305,7 @@ export default function CapsulesRoute(): React.ReactElement {
                       accessibilityRole="button"
                       accessibilityLabel={`decrease ${field.label}`}
                       disabled={busy}
-                      onPress={() => nudge(field.value, field.setter, field.max, -1, 'wrap' in field && field.wrap === true)}
+                      onPress={() => nudge(field.value, field.setter, field.max, -1, field.wrap)}
                       style={[styles.stepperButton, { borderColor: theme.colors.border }]}
                     >
                       <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
@@ -318,7 +322,7 @@ export default function CapsulesRoute(): React.ReactElement {
                       accessibilityRole="button"
                       accessibilityLabel={`increase ${field.label}`}
                       disabled={busy}
-                      onPress={() => nudge(field.value, field.setter, field.max, 1, 'wrap' in field && field.wrap === true)}
+                      onPress={() => nudge(field.value, field.setter, field.max, 1, field.wrap)}
                       style={[styles.stepperButton, { borderColor: theme.colors.border }]}
                     >
                       <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
@@ -403,6 +407,13 @@ export default function CapsulesRoute(): React.ReactElement {
                 durationMs={recorder.durationMs}
                 accessibilityLabel={recipient ? `record a capsule for ${recipient.displayName}` : 'choose a recipient first'}
                 onPressIn={() => {
+                  if (!recipient) {
+                    setNotice({
+                      text: 'Choose a recipient first — a take recorded with nobody to encrypt it for cannot be saved.',
+                      tone: 'warn',
+                    });
+                    return;
+                  }
                   void recorder.start();
                 }}
                 onPressOut={() => {

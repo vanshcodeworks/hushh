@@ -348,6 +348,13 @@ export default function WaveRoute(): React.ReactElement {
                 durationMs={recorder.durationMs}
                 accessibilityLabel={selected.length > 0 ? 'record a wave' : 'choose recipients first'}
                 onPressIn={() => {
+                  if (selected.length === 0) {
+                    setNotice({
+                      text: 'Choose at least one contact first — a wave encrypted for nobody cannot be posted.',
+                      tone: 'warn',
+                    });
+                    return;
+                  }
                   void recorder.start();
                 }}
                 onPressOut={() => {

@@ -351,6 +351,13 @@ export default function PingsRoute(): React.ReactElement {
                 recipient ? `record a ${kind} for ${recipient.displayName}` : 'choose a recipient first'
               }
               onPressIn={() => {
+                if (!recipient) {
+                  setNotice({
+                    text: 'Choose a recipient first — a take recorded with nobody to encrypt it for cannot be saved.',
+                    tone: 'warn',
+                  });
+                  return;
+                }
                 void recorder.start();
               }}
               onPressOut={() => {

@@ -1,13 +1,28 @@
 /**
  * Drops inbox: received / sent, unread state, waveform, duration, time, reply,
- * search and filters. Playback of ciphertext is not wired in this build, so a
- * row is never shown as playable — tapping a received Drop marks it read.
+ * search and filters.
+ *
+ * A received Drop is playable inline: the ciphertext is fetched, decrypted on this
+ * device and played from a temporary cache file (`~/features/audio/playback`,
+ * `~/hooks/useDropPlayback`). Sent Drops are only wrapped for the recipient's
+ * devices, so they are shown with a static waveform and an honest caption instead
+ * of a play button that cannot work.
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ContactAvatar, DurationLabel, EmptyState, ErrorState, Waveform, formatDuration } from '~/components';
+import {
+  ContactAvatar,
+  DurationLabel,
+  EmptyState,
+  ErrorState,
+  PlaybackControls,
+  Waveform,
+  formatDuration,
+} from '~/components';
 import { useTheme } from '~/theme';
+import { playbackStatusCopy } from '~/features/audio/playback';
+import { useDropPlayback } from '~/hooks/useDropPlayback';
 import { LoadingBlock, NoticeBanner, useResource } from '../_layout';
 import { listMessages, sendReceipt } from '~/services/messages';
 import { getMe } from '~/services/auth';
@@ -190,69 +205,168 @@ export default function DropsRoute(): React.ReactElement {
           const outgoing = message.senderId === myId;
           const contact = contactFor(message);
           const unread = !outgoing && !message.readAt;
+          const displayName = outgoing
+            ? (contact?.displayName ?? (message.recipientId ? nameFor(message.recipientId) : 'recipient'))
+            : nameFor(message.senderId);
           return (
-            <Pressable
+            <DropRow
               key={message.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${outgoing ? 'sent' : 'received'} drop from ${nameFor(message.senderId)}, ${message.durationMs} milliseconds${unread ? ', unread' : ''}`}
+              message={message}
+              outgoing={outgoing}
+              displayName={displayName}
+              verified={contact?.verified ?? false}
+              unread={unread}
+              preferredFingerprint={
+                !outgoing && contact?.verified ? (contact.fingerprint ?? undefined) : undefined
+              }
               onPress={() => {
                 void markRead(message);
               }}
-              style={[
-                styles.card,
-                {
-                  borderColor: unread ? theme.colors.accent : theme.colors.border,
-                  backgroundColor: theme.colors.surface,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <ContactAvatar
-                  displayName={nameFor(message.senderId)}
-                  size={40}
-                  verified={contact?.verified ?? false}
-                />
-                <View style={styles.cardHeaderText}>
-                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                    {outgoing
-                      ? 'to ' + (contact?.displayName ?? (message.recipientId ? nameFor(message.recipientId) : 'recipient'))
-                      : nameFor(message.senderId)}
-                  </Text>
-                  <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                    {new Date(message.createdAt).toLocaleString()} · {message.kind}
-                    {message.playOnce ? ' · play once' : ''}
-                    {message.expiresAt ? ' · expires' : ''}
-                  </Text>
-                </View>
-                {unread ? <View style={[styles.unreadDot, { backgroundColor: theme.colors.accent }]} /> : null}
-              </View>
-
-              <Waveform values={message.waveform} height={34} accessibilityLabel={`waveform, ${formatDuration(message.durationMs)}`} />
-
-              <View style={styles.cardFooter}>
-                <DurationLabel durationMs={message.durationMs} />
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                  {outgoing ? (message.deliveredAt ? 'delivered' : 'sent') : message.readAt ? 'read' : message.deliveredAt ? 'delivered' : 'new'}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="reply with a voice drop"
-                  onPress={() => {
-                    const target = replyTargetFor(message);
-                    if (target) router.push(`/conversation/${target}?record=1`);
-                  }}
-                  style={styles.reply}
-                >
-                  <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
-                    reply
-                  </Text>
-                </Pressable>
-              </View>
-            </Pressable>
+              onReply={() => {
+                const target = replyTargetFor(message);
+                if (target) router.push(`/conversation/${target}?record=1`);
+              }}
+            />
           );
         })}
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * One Drop in the inbox. Received Drops carry the real player (download →
+ * decrypt → temporary cache file → expo-audio); sent Drops do not, because their
+ * content key is wrapped for the recipient only.
+ */
+function DropRow({
+  message,
+  outgoing,
+  displayName,
+  verified,
+  unread,
+  preferredFingerprint,
+  onPress,
+  onReply,
+}: {
+  message: Message;
+  outgoing: boolean;
+  displayName: string;
+  verified: boolean;
+  unread: boolean;
+  preferredFingerprint?: string;
+  onPress: () => void;
+  onReply: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const playback = useDropPlayback(outgoing ? null : message, { preferredFingerprint });
+
+  const playable = !outgoing && !playback.expired;
+  const status = playbackStatusCopy(playback);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${outgoing ? 'sent' : 'received'} drop from ${displayName}, ${message.durationMs} milliseconds${
+        unread ? ', unread' : ''
+      }`}
+      onPress={onPress}
+      style={[
+        styles.card,
+        {
+          borderColor: unread ? theme.colors.accent : theme.colors.border,
+          backgroundColor: theme.colors.surface,
+        },
+      ]}
+    >
+      <View style={styles.cardHeader}>
+        <ContactAvatar displayName={displayName} size={40} verified={verified} />
+        <View style={styles.cardHeaderText}>
+          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+            {outgoing ? 'to ' + displayName : displayName}
+          </Text>
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            {new Date(message.createdAt).toLocaleString()} · {message.kind}
+            {message.playOnce ? ' · play once' : ''}
+            {message.expiresAt ? ' · expires' : ''}
+          </Text>
+        </View>
+        {unread ? <View style={[styles.unreadDot, { backgroundColor: theme.colors.accent }]} /> : null}
+      </View>
+
+      {playable ? (
+        <PlaybackControls
+          playing={playback.playing}
+          progress={playback.progress}
+          positionMs={playback.positionMs}
+          durationMs={playback.durationMs}
+          rate={playback.rate}
+          waveform={message.waveform}
+          onToggle={playback.toggle}
+          onSeek={playback.seek}
+          onCycleRate={playback.cycleRate}
+          disabled={playback.loading || playback.phase === 'expired' || playback.phase === 'consumed'}
+        />
+      ) : (
+        <Waveform
+          values={message.waveform}
+          height={34}
+          accessibilityLabel={`waveform, ${formatDuration(message.durationMs)}`}
+        />
+      )}
+
+      <View style={styles.cardFooter}>
+        <DurationLabel durationMs={message.durationMs} />
+        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          {outgoing ? (message.deliveredAt ? 'delivered' : 'sent') : message.readAt ? 'read' : message.deliveredAt ? 'delivered' : 'new'}
+        </Text>
+        {playback.playing || playback.phase === 'paused' ? (
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            {formatDuration(playback.positionMs)} / {formatDuration(playback.durationMs)}
+          </Text>
+        ) : null}
+        {outgoing ? (
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            encrypted for the recipient
+          </Text>
+        ) : null}
+        {status ? (
+          <Text
+            allowFontScaling
+            numberOfLines={2}
+            style={{
+              ...theme.typography.caption,
+              flex: 1,
+              color: playback.phase === 'error' ? theme.colors.danger : theme.colors.textSecondary,
+            }}
+          >
+            {status}
+          </Text>
+        ) : null}
+        {playback.phase === 'error' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="retry playback"
+            onPress={() => playback.retry()}
+            style={styles.retry}
+          >
+            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+              retry
+            </Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="reply with a voice drop"
+          onPress={onReply}
+          style={styles.reply}
+        >
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+            reply
+          </Text>
+        </Pressable>
+      </View>
+    </Pressable>
   );
 }
 
@@ -302,6 +416,7 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardHeaderText: { flex: 1, gap: 2 },
   unreadDot: { width: 10, height: 10, borderRadius: 5 },
-  cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
+  retry: { minHeight: 24, justifyContent: 'center', paddingHorizontal: 4 },
   reply: { marginLeft: 'auto', minHeight: 36, justifyContent: 'center', paddingHorizontal: 6 },
 });

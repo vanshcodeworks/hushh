@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Audio from 'expo-audio';
 import { File } from 'expo-file-system';
-import { stateOf } from '@hushh/config';
+import { isEnabled, stateOf } from '@hushh/config';
 import type { DeviceBundle, EncryptedEnvelope, FeatureFlag, MessageKind, Waveform } from '@hushh/contracts';
 import type { AudioRecorder, RecordingOptions } from 'expo-audio';
 import type { VoiceButtonState } from '~/components/VoiceButton';
@@ -383,7 +383,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
   const start = useCallback((): Promise<void> => {
     const current = optionsRef.current;
     if (state !== 'idle' || sending.current) return Promise.resolve();
-    if (current.flag && current.flag.length > 0 && !isEnabledSafe(current.flag)) {
+    if (!isEnabled(current.flag)) {
       setNotice(`${current.featureName} is not available yet. Rollout state for ${current.flag}: ${stateOf(current.flag)}.`);
       return Promise.resolve();
     }
@@ -448,10 +448,4 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
     send,
     lock,
   };
-}
-
-/** `isEnabled` re-exported through the local flags module. */
-function isEnabledSafe(flag: FeatureFlag): boolean {
-  const state = stateOf(flag);
-  return state === 'available' || state === 'beta' || state === 'experimental';
 }
