@@ -9,6 +9,12 @@
  * captured bytes are handed to the crypto adapter path in `~/services/devices`
  * before the local outbox, so if @hushh/crypto exposes no adapter the screen
  * says so instead of sending anything in the clear.
+ *
+ * Playback is real too: a received Drop is fetched, decrypted on this device and
+ * played from a temporary cache file (see `~/features/audio/playback` and
+ * `~/hooks/useDropPlayback`). Drops we sent are only ever wrapped for the
+ * recipient's devices, so they are shown as audio we cannot play back here rather
+ * than as a dead button.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -23,13 +29,16 @@ import {
   EmptyState,
   EncryptedBadge,
   ErrorState,
+  PlaybackControls,
   PrivacyIndicator,
   RecordingIndicator,
   VoiceButton,
   Waveform,
+  formatDuration,
   type VoiceButtonState,
 } from '~/components';
 import { useTheme } from '~/theme';
+import { useDropPlayback, type DropPlaybackPhase } from '~/hooks/useDropPlayback';
 import {
   LoadingBlock,
   NoticeBanner,
@@ -59,6 +68,138 @@ function levelFromMetering(value: number | undefined): number {
   if (value === undefined || Number.isNaN(value)) return 0.08;
   if (value > 0) return Math.min(1, value);
   return Math.min(1, Math.max(0, (value + 60) / 60));
+}
+
+/** One-line status for a Drop that cannot be played right now. */
+function statusCopy(playback: {
+  loading: boolean;
+  expired: boolean;
+  consumed: boolean;
+  phase: DropPlaybackPhase;
+  error: string | null;
+}): string | null {
+  if (playback.loading) return 'downloading and decrypting…';
+  if (playback.phase === 'expired' || playback.expired) return 'expired';
+  if (playback.phase === 'unavailable') return 'not available for this device';
+  if (playback.phase === 'consumed' || playback.consumed) return 'played once · deleted';
+  if (playback.phase === 'error') return playback.error ?? 'could not play this drop';
+  return null;
+}
+
+/**
+ * A Drop in the thread. Received Drops are playable (real download + decryption
+ * + temporary cache file); outgoing Drops are not, because their content key is
+ * only wrapped for the recipient's devices.
+ */
+function ThreadBubble({
+  message,
+  outgoing,
+  unread,
+  preferredFingerprint,
+  onMarkRead,
+}: {
+  message: Message;
+  outgoing: boolean;
+  unread: boolean;
+  preferredFingerprint?: string;
+  onMarkRead: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  // An outgoing Drop is passed as `null` so the hook never stages a file that
+  // this device cannot decrypt.
+  const playback = useDropPlayback(outgoing ? null : message, { preferredFingerprint });
+
+  const playable = !outgoing && !playback.expired;
+  const status = statusCopy(playback);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${outgoing ? 'sent' : 'received'} drop, ${message.durationMs} milliseconds${
+        unread ? ', unread' : ''
+      }`}
+      onPress={() => {
+        if (!unread || outgoing) return;
+        onMarkRead();
+      }}
+      style={[
+        styles.bubble,
+        {
+          alignSelf: outgoing ? 'flex-end' : 'flex-start',
+          borderColor: unread ? theme.colors.accent : theme.colors.border,
+          backgroundColor: outgoing ? theme.colors.elevated : theme.colors.surface,
+        },
+      ]}
+    >
+      {playable ? (
+        <PlaybackControls
+          playing={playback.playing}
+          progress={playback.progress}
+          positionMs={playback.positionMs}
+          durationMs={playback.durationMs}
+          rate={playback.rate}
+          waveform={message.waveform}
+          onToggle={playback.toggle}
+          onSeek={playback.seek}
+          onCycleRate={playback.cycleRate}
+          disabled={playback.loading || playback.phase === 'expired' || playback.phase === 'consumed'}
+        />
+      ) : (
+        <Waveform
+          values={message.waveform}
+          height={30}
+          accessibilityLabel={`waveform ${outgoing ? 'sent' : 'received'}`}
+        />
+      )}
+
+      <View style={styles.bubbleMeta}>
+        <DurationLabel durationMs={message.durationMs} />
+        {outgoing ? (
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            encrypted for the recipient
+          </Text>
+        ) : null}
+        {!outgoing && message.playOnce ? (
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            play once
+          </Text>
+        ) : null}
+        {playback.playing || playback.phase === 'paused' ? (
+          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            {formatDuration(playback.positionMs)} / {formatDuration(playback.durationMs)}
+          </Text>
+        ) : null}
+        {status ? (
+          <Text
+            allowFontScaling
+            numberOfLines={2}
+            style={{
+              ...theme.typography.caption,
+              color: playback.phase === 'error' ? theme.colors.danger : theme.colors.textSecondary,
+            }}
+          >
+            {status}
+          </Text>
+        ) : null}
+        {playback.phase === 'error' ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="retry playback"
+            onPress={() => playback.retry()}
+            style={styles.retry}
+          >
+            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+              retry
+            </Text>
+          </Pressable>
+        ) : null}
+        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          {new Date(message.createdAt).toLocaleTimeString()}
+          {unread ? ' · new' : ''}
+        </Text>
+      </View>
+    </Pressable>
+  );
 }
 
 export default function ConversationRoute(): React.ReactElement {
@@ -326,38 +467,18 @@ export default function ConversationRoute(): React.ReactElement {
           const outgoing = message.senderId === me.data?.id;
           const unread = !outgoing && !message.readAt;
           return (
-            <Pressable
+            <ThreadBubble
               key={message.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${outgoing ? 'sent' : 'received'} drop, ${message.durationMs} milliseconds`}
-              onPress={() => {
-                if (!unread) return;
+              message={message}
+              outgoing={outgoing}
+              unread={unread}
+              preferredFingerprint={peer?.verified ? (peer.fingerprint ?? undefined) : undefined}
+              onMarkRead={() => {
                 void sendReceipt(message.id, { type: 'read', at: new Date().toISOString() })
                   .then(messages.reload)
                   .catch((cause: unknown) => setNotice(errorMessage(cause)));
               }}
-              style={[
-                styles.bubble,
-                {
-                  alignSelf: outgoing ? 'flex-end' : 'flex-start',
-                  borderColor: unread ? theme.colors.accent : theme.colors.border,
-                  backgroundColor: outgoing ? theme.colors.elevated : theme.colors.surface,
-                },
-              ]}
-            >
-              <Waveform
-                values={message.waveform}
-                height={30}
-                accessibilityLabel={`waveform ${outgoing ? 'sent' : 'received'}`}
-              />
-              <View style={styles.bubbleMeta}>
-                <DurationLabel durationMs={message.durationMs} />
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                  {new Date(message.createdAt).toLocaleTimeString()}
-                  {unread ? ' · new' : ''}
-                </Text>
-              </View>
-            </Pressable>
+            />
           );
         })}
       </ScrollView>
@@ -401,6 +522,7 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, gap: 2 },
   list: { padding: 20, gap: 12, flexGrow: 1 },
   bubble: { maxWidth: '80%', borderWidth: 1, borderRadius: 20, padding: 12, gap: 8 },
-  bubbleMeta: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bubbleMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  retry: { minHeight: 24, justifyContent: 'center', paddingHorizontal: 4 },
   recorder: { alignItems: 'center', gap: 12, paddingBottom: 24, paddingTop: 8 },
 });
