@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import {
   Outfit_400Regular,
   Outfit_500Medium,
@@ -56,9 +57,30 @@ function useDesignFonts(): boolean {
   return outfitLoaded && jakartaLoaded && monoLoaded;
 }
 
+const PREF_KEY = 'hushh.themePreference';
+
 export function ThemeProvider({ children }: { children: React.ReactNode }): React.ReactElement {
   const system = useColorScheme();
-  const [preference, setPreference] = useState<ThemePreference>('system');
+  // HUSHH is designed dark-first (Stitch screens + app icon/splash). Default
+  // to dark instead of following a light-mode phone, then honor a stored
+  // explicit choice; "system" remains available in Settings.
+  const [preference, setPreferenceState] = useState<ThemePreference>('dark');
+  useEffect(() => {
+    let alive = true;
+    void SecureStore.getItemAsync(PREF_KEY)
+      .then((saved) => {
+        if (!alive || !saved) return;
+        if (saved === 'dark' || saved === 'light' || saved === 'system') setPreferenceState(saved);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const setPreference = (next: ThemePreference): void => {
+    setPreferenceState(next);
+    void SecureStore.setItemAsync(PREF_KEY, next).catch(() => undefined);
+  };
   const fontsLoaded = useDesignFonts();
   const resolved: ThemeName = preference === 'system' ? (system === 'dark' ? 'dark' : 'light') : preference;
 

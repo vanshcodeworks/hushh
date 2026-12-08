@@ -254,6 +254,7 @@ export class CallSession {
     const next = !this.speakerOn;
     const supported = await this.webRTC.setSpeakerphoneOn(next);
     this.speakerOn = supported ? next : this.speakerOn;
+    if (!supported) this.error = 'Speaker is unavailable on this device';
     this.audioRoutes = await this.webRTC.getAudioRoutes();
     this.emit();
   }
@@ -263,6 +264,10 @@ export class CallSession {
     if (ok) {
       this.audioRoutes = await this.webRTC.getAudioRoutes();
       this.speakerOn = route === 'speaker';
+      this.error = null;
+      this.emit();
+    } else {
+      this.error = 'Bluetooth audio is unavailable right now';
       this.emit();
     }
     return ok;

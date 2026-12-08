@@ -570,6 +570,20 @@ export default function CallRoute(): React.ReactElement {
     }
   };
 
+  /** Like run(), but stays on screen (answer) and just refreshes the record. */
+  const actAndStay = async (action: () => Promise<unknown>): Promise<void> => {
+    setActing(true);
+    setNotice(null);
+    try {
+      await action();
+      calls.reload();
+    } catch (cause) {
+      setNotice(errorMessage(cause));
+    } finally {
+      setActing(false);
+    }
+  };
+
   if (calls.loading || contacts.loading || me.loading) {
     return (
       <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
@@ -909,7 +923,7 @@ export default function CallRoute(): React.ReactElement {
                 label="answer this call"
                 disabled={acting}
                 onPress={() => {
-                  void run(async () => {
+                  void actAndStay(async () => {
                     await acceptCall(call.id, {});
                     if (sessionRef.current) await sessionRef.current.accept();
                   });
@@ -925,10 +939,10 @@ export default function CallRoute(): React.ReactElement {
                 label="decline this call"
                 disabled={acting}
                 onPress={() => {
-                  void (async () => {
-                    await sessionRef.current?.reject();
-                    await run(async () => rejectCall(call.id, 'rejected'));
-                  })();
+                  void run(async () => {
+                    if (sessionRef.current) await sessionRef.current.reject();
+                    else await rejectCall(call.id, 'rejected');
+                  });
                 }}
                 haptic="medium"
                 style={[styles.widePill, { backgroundColor: theme.colors.error }]}
@@ -981,11 +995,13 @@ export default function CallRoute(): React.ReactElement {
               label="End"
               mark="phone-off"
               tone="danger"
+              disabled={acting}
+              hint={acting ? 'ending call' : undefined}
               onPress={() => {
-                void (async () => {
+                void run(async () => {
                   if (sessionRef.current) await sessionRef.current.end('normal');
-                  else await run(async () => endCall(call.id, 'normal'));
-                })();
+                  else await endCall(call.id, 'normal');
+                });
               }}
             />
           </View>

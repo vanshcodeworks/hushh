@@ -753,7 +753,7 @@ export default function CapsulesRoute(): React.ReactElement {
   const canCompose = cryptoReady && online;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]} keyboardShouldPersistTaps="handled">
         {/* ---- Header ---- */}
         <View style={styles.header}>
@@ -954,27 +954,28 @@ export default function CapsulesRoute(): React.ReactElement {
                       accessibilityLabel={`decrease ${field.label}`}
                       disabled={busy}
                       onPress={() => nudge(field.value, field.setter, field.max, -1, field.wrap)}
-                      minHeight={36}
+                      minHeight={44}
+                      flex
                     />
-                    <Text
-                      allowFontScaling
-                      style={{
-                        ...theme.typography['headline-md'],
-                        color: theme.colors.onSurface,
-                        minWidth: 36,
-                        textAlign: 'center',
-                      }}
-                    >
-                      {field.value}
-                    </Text>
                     <Pill
                       label="+"
                       accessibilityLabel={`increase ${field.label}`}
                       disabled={busy}
                       onPress={() => nudge(field.value, field.setter, field.max, 1, field.wrap)}
-                      minHeight={36}
+                      minHeight={44}
+                      flex
                     />
                   </View>
+                  <Text
+                    allowFontScaling
+                    style={{
+                      ...theme.typography['headline-md'],
+                      color: theme.colors.onSurface,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {field.value}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -1141,11 +1142,16 @@ export default function CapsulesRoute(): React.ReactElement {
         <View style={{ height: theme.spacing.xl }} />
       </ScrollView>
 
-      {/* ---- Footer ---- */}
+      {/* ---- Footer (hidden while composing, so it never collides with the recorder) ---- */}
+      {composing ? null : (
       <View
         style={[
           styles.footer,
-          { backgroundColor: theme.colors.background, borderTopColor: theme.colors.outlineVariant },
+          {
+            backgroundColor: theme.colors.background,
+            borderTopColor: theme.colors.outlineVariant,
+            paddingBottom: insets.bottom + theme.spacing.lg,
+          },
         ]}
       >
         <Pill
@@ -1163,6 +1169,7 @@ export default function CapsulesRoute(): React.ReactElement {
           flex
         />
       </View>
+      )}
 
       {/* ---- Recipient sheet ---- */}
       <Sheet visible={sheetOpen} title="deliver to" onClose={() => setSheetOpen(false)}>
@@ -1221,7 +1228,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   stepperRow: { flexDirection: 'row', gap: 8 },
-  stepperControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepperControls: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'stretch' },
   presetRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
   recorder: { alignItems: 'center', gap: 12, paddingVertical: 4 },
