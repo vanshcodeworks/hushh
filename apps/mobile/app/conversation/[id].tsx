@@ -31,7 +31,6 @@ import {
   EncryptedBadge,
   ErrorState,
   PlaybackControls,
-  PrivacyIndicator,
   RecordingIndicator,
   VoiceButton,
   Waveform,
@@ -476,7 +475,6 @@ export default function ConversationRoute(): React.ReactElement {
       </ScrollView>
 
       <View style={styles.recorder}>
-        <PrivacyIndicator visible={voiceState === 'recording' || voiceState === 'locked'} label="recording drop" />
         {micBlocked ? (
           <NoticeBanner
             tone="warn"
