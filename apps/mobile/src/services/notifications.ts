@@ -21,11 +21,24 @@ export function configureNotifications(): void {
     }),
   });
   if (Platform.OS === 'android') {
+    // Custom sound bundled via the expo-notifications plugin `sounds` option
+    // (assets/notification-sound.wav). Channel ids are stable: Android
+    // freezes channel settings after first creation, so never reuse an id
+    // with different settings.
+    void Notifications.setNotificationChannelAsync('messages', {
+      name: 'Drops and messages',
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: 'notification-sound.wav',
+      vibrationPattern: [0, 120, 60, 120],
+      enableVibrate: true,
+    }).catch(() => undefined);
     void Notifications.setNotificationChannelAsync('calls', {
       name: 'Incoming calls',
       importance: Notifications.AndroidImportance.MAX,
-      sound: 'default',
-    });
+      sound: 'notification-sound.wav',
+      vibrationPattern: [0, 250, 120, 250, 120, 250],
+      enableVibrate: true,
+    }).catch(() => undefined);
   }
   registerNotificationCategories();
 }

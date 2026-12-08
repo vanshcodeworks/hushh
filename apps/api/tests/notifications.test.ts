@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from './setup.js';
-import { fcmDataForPayload } from '../src/lib/push.js';
+import { channelIdForKind, fcmDataForPayload } from '../src/lib/push.js';
 
 type App = Awaited<ReturnType<typeof createTestApp>>;
 
@@ -47,6 +47,14 @@ describe('push quick-action categories', () => {
       kind: 'capsule',
       opaqueId: 'x1',
     });
+  });
+
+  it('routes call pushes to the calls channel and everything else to messages', () => {
+    expect(channelIdForKind('call')).toBe('calls');
+    expect(channelIdForKind('drop')).toBe('messages');
+    expect(channelIdForKind('ping')).toBe('messages');
+    expect(channelIdForKind('capsule')).toBe('messages');
+    expect(channelIdForKind('wave')).toBe('messages');
   });
 });
 

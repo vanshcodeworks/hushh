@@ -22,6 +22,17 @@ export function fcmDataForPayload(payload: PushPayload): Record<string, string> 
   return categoryId ? { ...payload.data, categoryId } : { ...payload.data };
 }
 
+/**
+ * Android channel per push kind. Channels are created on-device in
+ * `configureNotifications` (mobile): `calls` (max importance) for call
+ * pushes, `messages` (heads-up) for everything else. The channel also pins
+ * the bundled custom sound (assets/notification-sound.wav), so FCM needs no
+ * sound field; `notification` content stays generic (no names/content).
+ */
+export function channelIdForKind(kind: PushPayload['data']['kind']): string {
+  return kind === 'call' ? 'calls' : 'messages';
+}
+
 export function isGenericPushPayload(payload: unknown): boolean {
   const parsed = PushPayloadSchema.safeParse(payload);
   if (!parsed.success) return false;
@@ -53,7 +64,7 @@ export class FcmPushSender implements PushSender {
       token: device.token,
       notification: { title: payload.title, body: payload.body },
       data: fcmDataForPayload(payload),
-      android: { priority: 'high' },
+      android: { priority: 'high', notification: { channelId: channelIdForKind(payload.data.kind) } },
     });
   }
 }
