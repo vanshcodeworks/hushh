@@ -1,6 +1,6 @@
-export * from './base64';
-export * from './keystore';
-export * from './identity';
-export * from './envelope';
-export * from './adapter';
-export { HushhCryptoAdapter } from './adapter';
+export * from './base64.js';
+export * from './keystore.js';
+export * from './identity.js';
+export * from './envelope.js';
+export * from './adapter.js';
+export { HushhCryptoAdapter } from './adapter.js';

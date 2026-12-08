@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { fromBase64, toBase64, utf8 } from './base64';
-import { createIdentity, destroyIdentity, formatFingerprint, getPublicBundle } from './identity';
-import { MemoryKeyStore, type DeviceKeyMaterial } from './keystore';
-import { decryptVoice, encryptVoice } from './envelope';
+import { fromBase64, toBase64, utf8 } from './base64.js';
+import { createIdentity, destroyIdentity, formatFingerprint, getPublicBundle } from './identity.js';
+import { MemoryKeyStore, type DeviceKeyMaterial } from './keystore.js';
+import { decryptVoice, encryptVoice } from './envelope.js';
 import {
   HushhCryptoAdapter,
   InMemoryPeerRegistry,
   callHandshakePayload,
   fingerprintMatches,
   parseTrustQr,
-} from './adapter';
+} from './adapter.js';
 
 const plaintext = utf8('this is voice audio: hello hushh');
 

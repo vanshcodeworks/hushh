@@ -22,7 +22,7 @@ Both workflows, in order (steps are shared anchors in `codemagic.yaml`):
 
 1. **Checkout / verify source revision** — Codemagic clones the repo before `scripts` run;
    the step verifies `codemagic.yaml` and `pnpm-lock.yaml` exist and prints the revision.
-2. **Verify Node 22.13.x** — `environment.node: 22.13.1`, matching `.nvmrc` (22.13.1) and
+2. **Verify Node 22.23.5** — `environment.node: 22.23.5`, matching `.nvmrc` (22.23.5) and
    `engines: >=22.13.0` in the root `package.json`. The step fails on any other version.
 3. **Install toolchain and dependencies** — `corepack enable`, then
    `corepack prepare pnpm@11.6.0 --activate` (the version pinned in the root

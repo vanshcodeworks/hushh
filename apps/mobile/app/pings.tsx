@@ -574,7 +574,7 @@ export default function PingsRoute(): React.ReactElement {
             style={[
               styles.pingCircle,
               {
-                backgroundColor: live ? theme.colors.secondary : theme.colors.primary,
+                backgroundColor: live ? theme.colors.irisGlow : theme.colors.primary,
                 opacity: busy || !recipient ? 0.45 : 1,
               },
             ]}
@@ -639,8 +639,8 @@ export default function PingsRoute(): React.ReactElement {
 
           {live ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.error }} />
-              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.error }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.limePulse }} />
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
                 recording {kind} · microphone is live
               </Text>
             </View>

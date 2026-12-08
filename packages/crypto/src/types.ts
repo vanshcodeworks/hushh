@@ -1,4 +1,4 @@
-import { fail } from './errors';
+import { fail } from './errors.js';
 
 /**
  * Labels are scoped by deviceId. A native implementation may add additional

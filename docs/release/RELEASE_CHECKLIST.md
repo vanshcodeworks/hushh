@@ -22,7 +22,7 @@ Files this checklist covers:
 
 | # | Check | Result |
 |---|---|---|
-| A1 | `pnpm install --frozen-lockfile` at repo root | PASS on this machine (pnpm 11.6.0, Node 22.13.1) — but CI has never run it |
+| A1 | `pnpm install --frozen-lockfile` at repo root | PASS on this machine (pnpm 11.6.0, Node 22.23.5) — but CI has never run it |
 | A2 | `pnpm lint` | NOT RUN for release purposes |
 | A3 | `pnpm typecheck` | NOT RUN for release purposes |
 | A4 | `pnpm test` (workspace packages) | NOT RUN for release purposes |

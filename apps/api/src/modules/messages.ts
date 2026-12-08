@@ -13,9 +13,9 @@ import {
 } from '@hushh/contracts';
 import { z } from 'zod';
 import { messages, mediaObjects, contacts as contactsTable } from '@hushh/database';
-import { sha256Base64 } from '../lib/storage';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
-import type { RealtimeHub } from '../lib/ws';
+import { sha256Base64 } from '../lib/storage.js';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import type { RealtimeHub } from '../lib/ws.js';
 
 const UuidParams = z.object({ id: z.string().uuid() });
 

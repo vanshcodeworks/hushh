@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { base64, isoDate } from './common';
-import { DeviceRegistrationSchema } from './auth';
+import { base64, isoDate } from './common.js';
+import { DeviceRegistrationSchema } from './auth.js';
 
 export const DeviceSchema = z.object({
   id: z.string(),

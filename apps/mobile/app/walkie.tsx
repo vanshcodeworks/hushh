@@ -382,7 +382,7 @@ function HoldToTalk({
       ? 'encrypting on this device'
       : 'release to send';
 
-  const background = live ? theme.colors.primary : theme.colors.surface;
+  const background = live ? theme.colors.irisGlow : theme.colors.surface;
   const foreground = live ? theme.colors.onPrimary : theme.colors.primary;
   const textColor = live ? theme.colors.onPrimary : theme.colors.onSurface;
   const subColor = live ? theme.colors.onPrimary : theme.colors.onSurfaceVariant;

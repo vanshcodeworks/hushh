@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { id, isoDate } from './common';
-import { WaveformSchema } from './messages';
+import { id, isoDate } from './common.js';
+import { WaveformSchema } from './messages.js';
 
 export const CapsuleStatusSchema = z.enum(['scheduled', 'delivered', 'cancelled', 'expired', 'failed']);
 export type CapsuleStatus = z.infer<typeof CapsuleStatusSchema>;

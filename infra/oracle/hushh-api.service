@@ -9,16 +9,29 @@ User=hushh
 Group=hushh
 WorkingDirectory=/opt/hushh
 EnvironmentFile=/etc/hushh/hushh.env
-ExecStart=/usr/local/nodejs/bin/node /opt/hushh/dist/app.js
+# Production entrypoint compiled off-VM (see build-artifact.sh). app.ts only
+# builds the Fastify instance; server.ts owns listen/shutdown/migrations.
+ExecStart=/usr/local/nodejs/bin/node /opt/hushh/dist/server.js
 Restart=always
 RestartSec=3
-# 1 GB RAM: allow the process to use swap before the OOM killer fires.
+# OOM policy (deliberate, 1 GB RAM + 2 GB swap): the API is stateless and
+# systemd restarts it automatically, so it is the preferred OOM victim.
+# Protect PostgreSQL (data) and Caddy (TLS termination) instead.
 OOMScoreAdjust=250
-# Hardening: the API never needs write access outside its working dir.
+MemoryMax=768M
+# Hardening: the API needs no privileges (binds 3000) and no write access
+# outside its working directory.
+CapabilityBoundingSet=
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
 ReadWritePaths=/opt/hushh
 
 [Install]

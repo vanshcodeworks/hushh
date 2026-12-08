@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { id, isoDate } from './common';
+import { id, isoDate } from './common.js';
 
 /**
  * A HUSHH identity fingerprint is 64 lowercase hex characters (SHA-256 over the

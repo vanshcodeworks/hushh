@@ -5,9 +5,9 @@ import {
   InMemoryPeerRegistry,
   callHandshakePayload,
   fingerprintMatches,
-} from './adapter';
-import { MemoryKeyStore } from './keystore';
-import { utf8 } from './base64';
+} from './adapter.js';
+import { MemoryKeyStore } from './keystore.js';
+import { utf8 } from './base64.js';
 
 /** The factory the mobile app calls must produce a working adapter. */
 describe('createCryptoAdapter', () => {

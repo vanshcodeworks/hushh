@@ -24,7 +24,6 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stateOf } from '@hushh/config';
-import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
 import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon } from '~/design';
@@ -33,7 +32,7 @@ import { createRoom, joinRoom, leaveRoom, listRoomMembers, listRooms } from '~/s
 import { listContacts } from '~/services/contacts';
 import { getMe } from '~/services/auth';
 import { errorMessage } from '~/services/api-client';
-import type { Room } from '@hushh/contracts';
+import type { Room, RoomMember } from '@hushh/contracts';
 
 /* ------------------------------------------------------------------ *
  * Local chrome
@@ -374,9 +373,9 @@ export default function RoomsRoute(): React.ReactElement {
   const selectable = useMemo(() => (contacts.data ?? []).filter((contact) => !contact.isBlocked), [contacts.data]);
 
   const featured: Room | undefined = list[0];
-  const featuredMembers = useResource(
+  const featuredMembers = useResource<RoomMember[]>(
     ['room', featured?.id ?? '', 'members'],
-    () => listRoomMembers(featured?.id ?? ''),
+    async () => (featured ? listRoomMembers(featured.id) : []),
   );
   const isMember = useMemo(
     () => (featuredMembers.data ?? []).some((member) => member.userId === me.data?.id),
@@ -523,6 +522,9 @@ export default function RoomsRoute(): React.ReactElement {
                     <Avatar displayName={member.displayName} size={64} ring={member.role === 'owner' ? 'owner' : 'quiet'} />
                     <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface }}>
                       {member.userId === me.data?.id ? 'You' : firstName(member.displayName)}
+                    </Text>
+                    <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+                      {member.role === 'owner' ? 'owner' : 'member'}
                     </Text>
                   </View>
                 ))}

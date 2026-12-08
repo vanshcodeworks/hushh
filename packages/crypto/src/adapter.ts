@@ -8,12 +8,12 @@ import type {
   EncryptedEnvelope,
   TrustQrPayload,
 } from '@hushh/contracts';
-import { concat, fromBase64, toBase64, utf8 } from './base64';
-import { decryptVoice, encryptVoice } from './envelope';
-import { createIdentity, destroyIdentity, getPublicBundle } from './identity';
-import { fingerprintOf } from './identity';
-import type { KeyStore } from './keystore';
-import { MemoryKeyStore } from './keystore';
+import { concat, fromBase64, toBase64, utf8 } from './base64.js';
+import { decryptVoice, encryptVoice } from './envelope.js';
+import { createIdentity, destroyIdentity, getPublicBundle } from './identity.js';
+import { fingerprintOf } from './identity.js';
+import type { KeyStore } from './keystore.js';
+import { MemoryKeyStore } from './keystore.js';
 
 /**
  * Crypto adapter implementing the application-level envelope described in

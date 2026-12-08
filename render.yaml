@@ -60,10 +60,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Render's Node runtime honours .nvmrc (22.13.1). NODE_VERSION makes the
+      # Render's Node runtime honours .nvmrc (22.23.5). NODE_VERSION makes the
       # pin explicit; delete this key if a future Render image rejects it.
       - key: NODE_VERSION
-        value: 22.13.1
+        value: 22.23.5
 
       - key: APP_ORIGIN
         # PLACEHOLDER — comma-separated allowed origins for CORS. Replace with

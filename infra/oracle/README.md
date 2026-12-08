@@ -29,7 +29,8 @@ deployment and move to managed Postgres before scaling past a handful of users.
 
 | Component | Plan |
 |---|---|
-| Node 22.13.1 | official static tarball into `/usr/local/node22` (no repo module needed) |
+| Node 22.23.5 | official static tarball into `/usr/local/nodejs`, SHA-256 verified against `SHASUMS256.txt`; pnpm 11.6.0 via corepack |
+| API build | **off-VM only**: `build-artifact.sh` compiles packages + API and `pnpm deploy --prod --legacy` assembles the bundle; the VM never runs tsc |
 | Postgres | OL9 appstream `postgresql-server`, tuned for 1 GB RAM + 2 GB swap |
 | HUSHH API (`apps/api`) | systemd unit, `127.0.0.1:3000`, drops privileges to user `hushh` |
 | Caddy | official static binary, automatic HTTPS on 80/443 |
@@ -42,21 +43,33 @@ in-memory), so no cache service is required.
 
 ## Read this first: SELinux
 
-Oracle Linux 9 ships with SELinux **enforcing**. Caddy binding to ports 80/443
-will be blocked by default policy. `setup.sh` therefore sets it to **permissive**
-and says so — that is a deliberate test-VM tradeoff, not a production setting.
-Running enforcing requires a local SELinux policy for the caddy binary.
+Oracle Linux 9 ships with SELinux **enforcing**, and `setup.sh` keeps it
+enforcing. Caddy is a static binary in `/usr/local/bin` (labeled `bin_t` via
+`semanage fcontext` in `setup.sh`) running as user `caddy`; it binds 80/443
+through `AmbientCapabilities=CAP_NET_BIND_SERVICE` in
+`hushh-caddy.service` — least privilege, no root process, and no broad
+booleans such as `nis_enabled` (NIS-related and not required here). If the
+first certificate issuance fails, check `journalctl -u hushh-caddy` for AVC
+denials before considering any policy change.
 
 ## Steps
 
 1. Open ports in the Oracle cloud console (VCN Security List / NSG) **and** make
    sure `firewalld` on the VM matches: `22/tcp`, `80/tcp`, `443/tcp`
    (`3478,3479/udp` and `5349/tcp` only if coturn runs here).
-2. Copy the repo to the VM, then as a sudo-capable user:
+2. Build the artifact off-VM and upload it (no git clone, no build on the VM):
 
    ```bash
-   sudo bash infra/oracle/setup.sh        # idempotent: packages, swap, tuning, units
-   sudo bash infra/oracle/deploy.sh       # build, migrate, restart
+   bash infra/oracle/build-artifact.sh                # workstation / Codemagic
+   bash infra/oracle/publish.sh opc@143.47.111.38     # uploads bundle + infra
+   ```
+
+   Then on the VM, as a sudo-capable user:
+
+   ```bash
+   cd ~/hushh-src
+   sudo bash infra/oracle/setup.sh        # first deploy: packages, swap, tuning, units
+   bash infra/oracle/deploy.sh            # validate bundle, migrate, restart (no build)
    ```
 
 3. Fill `/etc/hushh/hushh.env` from `env.production.example`:
@@ -99,5 +112,8 @@ Store the dump off the VM. The VM has no redundancy.
 ## Updating
 
 ```bash
-git pull && sudo bash infra/oracle/deploy.sh
+# workstation: rebuild the artifact, upload, then activate on the VM
+bash infra/oracle/build-artifact.sh
+bash infra/oracle/publish.sh opc@143.47.111.38
+ssh opc@143.47.111.38 "cd ~/hushh-src && bash infra/oracle/deploy.sh && bash infra/oracle/verify.sh"
 ```

@@ -1,5 +1,5 @@
-import type { DeviceBundle } from './devices';
-import type { EncryptedEnvelope } from './messages';
+import type { DeviceBundle } from './devices.js';
+import type { EncryptedEnvelope } from './messages.js';
 
 /**
  * Crypto adapter boundary. Implementations live in @hushh/crypto.

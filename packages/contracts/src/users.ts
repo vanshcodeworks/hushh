@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { displayName, id, isoDate, PrivacySettingSchema, username } from './common';
+import { displayName, id, isoDate, PrivacySettingSchema, username } from './common.js';
 
 export const UserPublicSchema = z.object({
   id,

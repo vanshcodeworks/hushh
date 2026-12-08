@@ -17,6 +17,7 @@ ios/
 *.log
 .turbo/
 .expo-export/
+dist-artifact/
 
 apps/mobile/.expo-export/
 # local credential probes — never commit

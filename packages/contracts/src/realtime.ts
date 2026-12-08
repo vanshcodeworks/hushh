@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { id, isoDate } from './common';
-import { EndReasonSchema } from './calls';
+import { id, isoDate } from './common.js';
+import { EndReasonSchema } from './calls.js';
 
 const base = { eventId: z.string().uuid(), at: isoDate };
 

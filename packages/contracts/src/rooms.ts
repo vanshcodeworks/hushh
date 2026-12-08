@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { displayName, id, isoDate } from './common';
+import { displayName, id, isoDate } from './common.js';
 
 export const MAX_ROOM_MEMBERS = 8;
 

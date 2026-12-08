@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestApp } from './setup';
+import { createTestApp } from './setup.js';
 
 type App = Awaited<ReturnType<typeof createTestApp>>;
 
@@ -146,7 +146,7 @@ describe('calls', () => {
     // Move started_at into the past to simulate an unanswered call.
     await raw.query('update calls set started_at = now() - interval \'2 minutes\' where id = $1', [call.id]);
 
-    const { enforceRingTimeout } = await import('../src/jobs/expiry');
+    const { enforceRingTimeout } = await import('../src/jobs/expiry.js');
     const timedOut = await enforceRingTimeout(app, { hub: app.hub });
     expect(timedOut).toBe(1);
 

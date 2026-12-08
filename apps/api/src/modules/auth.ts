@@ -10,9 +10,9 @@ import {
   VerifyRequestSchema,
 } from '@hushh/contracts';
 import { users, devices, deviceSessions, identities, privacySettings } from '@hushh/database';
-import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors';
-import { hashToken, newOpaqueToken } from '../lib/tokens';
-import type { RealtimeHub } from '../lib/ws';
+import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors.js';
+import { hashToken, newOpaqueToken } from '../lib/tokens.js';
+import type { RealtimeHub } from '../lib/ws.js';
 
 const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;

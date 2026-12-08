@@ -124,7 +124,7 @@ Set in `render.yaml`, or in the `hushh-secrets` environment group, or in the Das
 | `APP_ORIGIN` | yes | `value:` placeholder in the Blueprint | Comma-separated CORS allow-list for `@fastify/cors`. `*` disables origin restrictions — do not use `*` in production. |
 | `NODE_ENV` | yes | `value: production` | Selects production error messages (500s return `internal server error`). |
 | `MIGRATE_ON_START` | yes | `value: "true"` | Runs Drizzle migrations at boot. String `"true"`, see §2. |
-| `NODE_VERSION` | optional | `value: 22.13.1` | Pins the Node version; the runtime also honours `.nvmrc`. |
+| `NODE_VERSION` | optional | `value: 22.23.5` | Pins the Node version; the runtime also honours `.nvmrc`. |
 | `PORT` | never set manually | injected by Render | Do **not** hardcode — Render decides the listen port. |
 | `R2_ACCOUNT_ID` | optional | `hushh-secrets` | Cloudflare R2 account id. |
 | `R2_ACCESS_KEY_ID` | optional | `hushh-secrets` | R2 access key id. |

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { forbidden, unauthorized } from '../lib/errors';
+import { forbidden, unauthorized } from '../lib/errors.js';
 
 export function registerAuthPlugin(app: FastifyInstance): void {
   app

@@ -23,7 +23,6 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stateOf } from '@hushh/config';
-import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
 import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon } from '~/design';

@@ -4,8 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { CreateCapsuleRequestSchema, UpdateCapsuleRequestSchema } from '@hushh/contracts';
 import { z } from 'zod';
 import { capsules } from '@hushh/database';
-import { badRequest, forbidden, notFound } from '../lib/errors';
-import type { RealtimeHub } from '../lib/ws';
+import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import type { RealtimeHub } from '../lib/ws.js';
 
 const UuidParams = z.object({ id: z.string().uuid() });
 

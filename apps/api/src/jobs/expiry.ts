@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, lte } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import type { RealtimeHub } from '../lib/ws';
+import type { RealtimeHub } from '../lib/ws.js';
 
 /**
  * Retention jobs: mark expired content, deliver scheduled capsules, and release

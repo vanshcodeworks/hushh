@@ -710,8 +710,8 @@ export default function CallRoute(): React.ReactElement {
             onPress={() => router.back()}
             haptic="light"
             style={{
-              width: 40,
-              height: 40,
+              width: touch.minTarget,
+              height: touch.minTarget,
               borderRadius: theme.radius.full,
               backgroundColor: theme.colors.surface,
               borderWidth: 1,
@@ -735,7 +735,7 @@ export default function CallRoute(): React.ReactElement {
           <View style={styles.headerSpacer} />
         </View>
 
-        <ScrollView contentContainerStyle={styles.body}>
+        <ScrollView contentContainerStyle={styles.bodyScroll}>
           <View style={styles.identity}>
             <Avatar displayName={peerName} avatarUrl={peer?.avatarUrl} size={96} />
             <Text
@@ -754,7 +754,9 @@ export default function CallRoute(): React.ReactElement {
                 maxWidth: 320,
               }}
             >
-              Leave an explicit encrypted voicemail for {peerName}. Nothing is recorded unless you tap below.
+              {peer
+              ? `Leave an explicit encrypted voicemail for ${peerName}. Nothing is recorded unless you tap below.`
+              : 'Leave an explicit encrypted voicemail. Nothing is recorded unless you tap below.'}
             </Text>
             <Text
               allowFontScaling
@@ -1103,6 +1105,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.pageMargin,
   },
   identity: { alignItems: 'center', gap: spacing.xl },
+  bodyScroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: spacing.xl,
+    paddingHorizontal: spacing.pageMargin,
+    paddingVertical: spacing['2xl'],
+  },
   footer: { paddingHorizontal: spacing.pageMargin, gap: spacing.md },
   controlGrid: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   widePill: {

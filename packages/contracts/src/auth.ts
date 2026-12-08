@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { base64, displayName, id, password, username } from './common';
+import { base64, displayName, id, password, username } from './common.js';
 
 export const DeviceRegistrationSchema = z.object({
   id: z.string().min(8).max(128),

@@ -14,6 +14,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test && node ./node_modules/vitest/vitest.mjs run --config tests/vitest.config.ts",
     "build": "turbo run build",
+    "build:artifact": "bash infra/oracle/build-artifact.sh",
     "db:generate": "pnpm --filter @hushh/database generate",
     "db:migrate": "pnpm --filter @hushh/database migrate",
     "db:studio": "pnpm --filter @hushh/database studio",

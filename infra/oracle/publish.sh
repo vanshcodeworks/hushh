@@ -1,46 +1,52 @@
 #!/usr/bin/env bash
-# HUSHH — send the code to the VM without cloning the git repo.
+# HUSHH — upload the prebuilt production artifact to the Oracle VM.
 #
-# The VM only needs outbound HTTPS for packages; it never talks to GitHub.
-# Everything is shipped as a tarball over SSH, then built on the VM.
+# The VM receives only the off-VM-built bundle (app/) plus the infra scripts
+# (infra/). Nothing is built on the VM and no git clone is needed there.
+# Build the artifact first:
+#   bash infra/oracle/build-artifact.sh        (or Codemagic backend-artifact)
 #
 # Usage:
-#   bash infra/oracle/publish.sh opc@140.238.34.53
-#
-# Prerequisites on the VM (once): bash infra/oracle/setup.sh
+#   bash infra/oracle/publish.sh opc@143.47.111.38
 set -euo pipefail
 
-VM_HOST="${1:?usage: publish.sh <user@host>  e.g. opc@140.198.x.x}"
+VM_HOST="${1:?usage: publish.sh <user@host>  e.g. opc@143.47.111.38}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-REMOTE_DIR="/home/$(echo "${VM_HOST}" | cut -d@ -f1)/hushh-src"
+ARTIFACT="${REPO_ROOT}/dist-artifact/hushh-release.tar.gz"
+REMOTE_USER="$(echo "${VM_HOST}" | cut -d@ -f1)"
 
-echo "==> packing source (no node_modules, no .git, no keystores)"
-STAGE="$(mktemp -d)"
-trap 'rm -rf "${STAGE}"' EXIT
+[[ -f "${ARTIFACT}" ]] || {
+  echo "ERROR: ${ARTIFACT} not found." >&2
+  echo "Build it first:  bash infra/oracle/build-artifact.sh" >&2
+  echo "(or download hushh-release.tar.gz from the Codemagic backend-artifact workflow into dist-artifact/)" >&2
+  exit 1
+}
 
-tar -C "${REPO_ROOT}" \
-  --exclude=node_modules \
-  --exclude=.git \
-  --exclude=.expo-export \
-  --exclude='*.jks' \
-  --exclude='*.keystore' \
-  --exclude='*.apk' \
-  --exclude='.media-dev' \
-  -czf "${STAGE}/hushh-src.tar.gz" .
+echo "==> artifact: ${ARTIFACT}"
+du -h "${ARTIFACT}" | cut -f1
 
-SIZE=$(du -h "${STAGE}/hushh-src.tar.gz" | cut -f1)
-echo "    ${SIZE}"
+echo "==> uploading to ${VM_HOST}:/tmp/hushh-release.tar.gz"
+scp -q "${ARTIFACT}" "${VM_HOST}:/tmp/hushh-release.tar.gz"
 
-echo "==> uploading to ${VM_HOST}:${REMOTE_DIR}"
-ssh "${VM_HOST}" "mkdir -p ${REMOTE_DIR}"
-scp -q "${STAGE}/hushh-src.tar.gz" "${VM_HOST}:/tmp/hushh-src.tar.gz"
-
-echo "==> unpacking on the VM"
-ssh "${VM_HOST}" "tar -xzf /tmp/hushh-src.tar.gz -C ${REMOTE_DIR} --strip-components=0"
-
-echo "==> deploying (install deps, build, migrate, restart)"
-ssh "${VM_HOST}" "cd ${REMOTE_DIR} && bash infra/oracle/deploy.sh"
+echo "==> unpacking on the VM (app -> /opt/hushh, infra -> ~/${REMOTE_USER:-opc}/hushh-src)"
+ssh "${VM_HOST}" "
+  set -e
+  mkdir -p ~/hushh-app ~/hushh-src/infra/oracle
+  rm -rf ~/hushh-app/app ~/hushh-app/infra
+  tar -xzf /tmp/hushh-release.tar.gz -C ~/hushh-app
+  sudo mkdir -p /opt/hushh
+  sudo rm -rf /opt/hushh/dist /opt/hushh/node_modules
+  sudo cp -a ~/hushh-app/app/. /opt/hushh/
+  cp -a ~/hushh-app/infra/oracle/. ~/hushh-src/infra/oracle/
+  if id hushh >/dev/null 2>&1; then sudo chown -R hushh:hushh /opt/hushh; fi
+  test -f /opt/hushh/dist/server.js && echo '    bundle OK: /opt/hushh/dist/server.js'
+"
 
 echo
-echo "==> done. Verify:"
+echo "==> uploaded. Next on the VM:"
+echo "    ssh ${VM_HOST}"
+echo "    cd ~/hushh-src && sudo bash infra/oracle/setup.sh   # first deploy only"
+echo "    sudo nano /etc/hushh/hushh.env                      # secrets (first deploy only)"
+echo "    bash infra/oracle/deploy.sh                         # migrate + restart (no build)"
+echo "    bash infra/oracle/verify.sh"
 echo "    curl -fsS https://api.vanshcodeworks.com/health"
