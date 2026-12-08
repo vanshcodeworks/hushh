@@ -45,8 +45,8 @@ fi
 echo "==> redis (optional)"
 if [[ -f /etc/hushh/hushh.env ]]; then
   # shellcheck disable=SC1091
-  TOKEN="$(sudo grep '^UPSTASH_REDIS_REST_TOKEN=' /etc/hushh/hushh.env | cut -d= -f2-)"
-  URL="$(sudo grep '^UPSTASH_REDIS_REST_URL=' /etc/hushh/hushh.env | cut -d= -f2-)"
+  TOKEN="$(sudo grep '^UPSTASH_REDIS_REST_TOKEN=' /etc/hushh/hushh.env | cut -d= -f2- | tr -d '"')"
+  URL="$(sudo grep '^UPSTASH_REDIS_REST_URL=' /etc/hushh/hushh.env | cut -d= -f2- | tr -d '"')"
   if [[ -n "${TOKEN}" && -n "${URL}" ]]; then
     if curl -fsS --max-time 8 -H "Authorization: Bearer ${TOKEN}" "${URL}/ping" >/dev/null 2>&1; then
       ok "upstash redis reachable"
