@@ -53,22 +53,62 @@ function png(width, height, pixel) {
   return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const dark = [14, 16, 21, 255];
+const dark = [10, 12, 14, 255];
 const lime = [200, 244, 119, 255];
+const teal = [45, 212, 191, 255];
 const cream = [245, 245, 240, 255];
 const transparent = [0, 0, 0, 0];
 
+function lerp(a, b, t) {
+  return Math.round(a + (b - a) * t);
+}
+
+/** Gradient lime (top-left) to teal (bottom-right). */
+function gradientColor(x, y, w, h) {
+  const t = Math.min(1, Math.max(0, (x / w + y / h) / 2));
+  return [lerp(lime[0], teal[0], t), lerp(lime[1], teal[1], t), lerp(lime[2], teal[2], t), 255];
+}
+
+/**
+ * The mark: five rounded voice-wave bars whose heights trace a lowercase "h"
+ * (tall stem, short-medium stub, dip, tall medium arch, short end). Bars are
+ * pill-capped and graded lime to teal. Safe-zone scaled so adaptive-icon
+ * cropping never clips the mark.
+ */
 function mark(x, y, w, h, color, bg) {
-  const cx = w / 2;
-  const cy = h / 2;
-  const u = w * 0.34; // half-width of the H
-  const v = h * 0.30; // half-height of the H
-  const t = Math.max(2, w * 0.085); // stroke
-  const inLeft = x >= cx - u && x <= cx - u + t;
-  const inRight = x >= cx + u - t && x <= cx + u;
-  const inCross = y >= cy - t / 2 && y <= cy + t / 2 && x >= cx - u && x <= cx + u;
-  const inside = (inLeft || inRight) && Math.abs(y - cy) <= v;
-  return inside || inCross ? color : bg;
+  const s = Math.min(w, h);
+  const inset = s * 0.22; // keep inside the adaptive safe zone
+  const markW = s - inset * 2;
+  const base = h * 0.72;
+  const barW = markW * 0.115;
+  const gap = (markW - barW * 5) / 4;
+  const heights = [1.0, 0.42, 0.0, 0.72, 0.48]; // tall stem, stub, gap (h counter), arch, leg
+  const markH = s * 0.56;
+  const top = base - markH;
+  const lx = x - inset;
+  const ly = y - top;
+  if (lx < 0 || ly < 0) return bg;
+  const idx = Math.floor(lx / (barW + gap));
+  if (idx < 0 || idx > 4) return bg;
+  const bx = lx - idx * (barW + gap);
+  if (bx < 0 || bx > barW) return bg;
+  const bh = markH * heights[idx];
+  if (ly < markH - bh) return bg;
+  // pill caps
+  const capR = barW / 2;
+  const topY = markH - bh;
+  const bottomY = markH;
+  if (ly < topY + capR) {
+    const dx = bx - capR;
+    const dy = ly - (topY + capR);
+    if (dx * dx + dy * dy > capR * capR) return bg;
+  }
+  if (ly > bottomY - capR) {
+    const dx = bx - capR;
+    const dy = ly - (bottomY - capR);
+    if (dx * dx + dy * dy > capR * capR) return bg;
+  }
+  return color === 'gradient' ? gradientColor(x, y, w, h) : color;
 }
 
 function makeIcon(size, bg, fg) {
@@ -77,11 +117,11 @@ function makeIcon(size, bg, fg) {
 
 function makeSplash(w, h) {
   return png(w, h, (x, y) => {
-    const size = Math.min(w, h) * 0.28;
+    const size = Math.min(w, h) * 0.34;
     const ox = (w - size) / 2;
     const oy = (h - size) / 2;
     if (x >= ox && x < ox + size && y >= oy && y < oy + size) {
-      return mark(x - ox, y - oy, size, size, lime, dark);
+      return mark(x - ox, y - oy, size, size, 'gradient', dark);
     }
     return dark;
   });
@@ -93,10 +133,10 @@ function makeNotification(size) {
 
 mkdirSync(OUT, { recursive: true });
 const files = {
-  'icon.png': makeIcon(1024, dark, lime),
-  'adaptive-icon.png': makeIcon(1024, dark, lime),
+  'icon.png': makeIcon(1024, dark, 'gradient'),
+  'adaptive-icon.png': makeIcon(1024, dark, 'gradient'),
   'splash.png': makeSplash(1280, 1280),
-  'favicon.png': makeIcon(48, dark, lime),
+  'favicon.png': makeIcon(48, dark, 'gradient'),
   'notification-icon.png': makeNotification(96),
 };
 for (const [name, data] of Object.entries(files)) {

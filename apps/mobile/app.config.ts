@@ -69,7 +69,14 @@ const config = {
         barcodeScannerEnabled: true,
       },
     ],
-    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#C8F477' }],
+    [
+      'expo-notifications',
+      {
+        icon: './assets/notification-icon.png',
+        color: '#3ED9C5',
+        sounds: ['./assets/notification-sound.wav'],
+      },
+    ],
     [
       'expo-widgets',
       {
