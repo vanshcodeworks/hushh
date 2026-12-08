@@ -31,6 +31,7 @@ import { getPreKeyBundle } from '~/services/devices';
 import { flushOutbox } from '~/services/outbox';
 import { realtime } from '~/services/realtime';
 import { configureNotifications } from '~/services/notifications';
+import { pushEmptyWidgets, pushWidgetSnapshots, startWidgetSync } from '~/widgets/sync';
 import {
   getAccessToken,
   getDeviceId,
@@ -343,6 +344,8 @@ function useAuthState(): AuthState {
       setState((current) => ({ ...current, authed: Boolean(getAccessToken()) }));
     });
     const unsubscribeAuthLost = onAuthLost(() => {
+      // The widgets must not keep rendering the previous session's contacts.
+      void pushEmptyWidgets();
       setState((current) => ({ ...current, authed: false }));
     });
     return () => {
@@ -406,11 +409,25 @@ function AuthGate(): React.ReactElement {
     if (!ready) return;
     if (authed) {
       realtime.start();
-      void flushOutbox().catch(() => undefined);
+      // Widgets are pushed once the outbox flush has finished, whether it succeeded or
+      // not: a sent Drop changes the inbox snapshot, and a failed flush leaves the previous
+      // snapshot in place rather than lying about what was delivered.
+      void flushOutbox().finally(() => {
+        void pushWidgetSnapshots();
+      });
       bootstrapCallSession();
     } else {
       realtime.stop();
     }
+  }, [ready, authed]);
+
+  // Home-screen widgets. `startWidgetSync` re-pushes the snapshots on realtime events and
+  // on every foreground transition, for as long as the app process is alive. It is the only
+  // thing that keeps the widgets from showing the empty placeholder forever
+  // (see `src/widgets/sync.ts` and docs/architecture/ANDROID_NATIVE_ARCHITECTURE.md).
+  useEffect(() => {
+    if (!ready || !authed) return;
+    return startWidgetSync();
   }, [ready, authed]);
 
   // Deep links: hushh://call/:id, hushh://drop/:id,

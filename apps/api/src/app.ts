@@ -24,6 +24,8 @@ import { registerNotifications } from './modules/notifications';
 import { registerHealth } from './modules/health';
 import { enforceRingTimeout, startJobs } from './jobs/expiry';
 import { RealtimeHub } from './lib/ws';
+import { enforceRateLimit } from './lib/rate-limit';
+import { checkRedis } from './lib/redis';
 import { LocalMediaStore, type MediaStore } from './lib/storage';
 import { NoopPushSender, type PushSender } from './lib/push';
 import * as schema from '@hushh/database';
@@ -87,6 +89,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     throw new Error('database does not expose a query interface');
   });
 
+  app.decorate('checkRedis', async () => {
+    await checkRedis();
+  });
+  app.decorate('checkRedisState', () => checkRedis());
+
   await app.register(websocket);
 
   // Gzip JSON responses: metadata payloads compress ~5x, which matters when the
@@ -109,6 +116,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     max: 120,
     timeWindow: '1 minute',
     allowList: ['/health', '/ready'],
+  });
+
+  // When Upstash Redis is configured the limit is shared across processes; the
+  // in-process limiter above stays registered as the fallback.
+  app.addHook('preHandler', async (request) => {
+    if (request.url === '/health' || request.url === '/ready') return;
+    await enforceRateLimit(app, request);
   });
   registerAuthPlugin(app);
   registerWebSocketProtocol(app, { hub });

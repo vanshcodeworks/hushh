@@ -18,6 +18,8 @@ declare module 'fastify' {
     appVersion: string;
     bcrypt: typeof bcryptns;
     checkDb(): Promise<void>;
+  checkRedis(): Promise<void>;
+  checkRedisState(): Promise<'ok' | 'unconfigured' | 'error'>;
   }
   interface FastifyRequest {
     auth: { sub: string; deviceId: string; sessionId: string };
