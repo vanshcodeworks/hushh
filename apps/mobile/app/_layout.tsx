@@ -35,6 +35,7 @@ import { getPreKeyBundle } from '~/services/devices';
 import { flushOutbox } from '~/services/outbox';
 import { realtime } from '~/services/realtime';
 import { configureNotifications } from '~/services/notifications';
+import { notificationResponseKey, routeForNotification } from '~/services/notification-actions';
 import { pushEmptyWidgets, pushWidgetSnapshots, startWidgetSync } from '~/widgets/sync';
 import {
   getAccessToken,
@@ -257,25 +258,13 @@ export function routeFromHushhUrl(url: string): string | null {
   }
 }
 
-/** Map a push payload's data ({ kind, opaqueId }) onto an in-app route. */
-function routeFromPushData(data: unknown): string | null {
-  if (!data || typeof data !== 'object') return null;
-  const { kind, opaqueId } = data as { kind?: unknown; opaqueId?: unknown };
-  const id = typeof opaqueId === 'string' && opaqueId.length > 0 ? encodeURIComponent(opaqueId) : null;
-  switch (kind) {
-    case 'drop':
-    case 'ping':
-      // Conversation resolves a message id to its peer (see conversation/[id]).
-      return id ? `/conversation/${id}` : '/(main)/drops';
-    case 'call':
-      return id ? `/call/${id}` : '/(main)/home';
-    case 'capsule':
-      return '/capsules';
-    case 'wave':
-      return '/wave';
-    default:
-      return null;
-  }
+/**
+ * Map a push payload's data ({ kind, opaqueId }) onto an in-app route,
+ * honouring quick actions ("Reply with voice" / "Call back") when the tap
+ * carried one. The mapping itself lives in `~/services/notification-actions`.
+ */
+function routeFromPushData(data: unknown, actionIdentifier?: string | null): string | null {
+  return routeForNotification(data, actionIdentifier);
 }
 
 /* ------------------------------------------------------------------ *
@@ -486,17 +475,28 @@ function AuthGate(): React.ReactElement {
   useEffect(() => {
     if (!ready || !unlocked) return;
     const handled = new Set<string>();
-    const openResponse = (identifier: string, data: unknown): void => {
-      if (handled.has(identifier)) return;
-      handled.add(identifier);
-      const route = routeFromPushData(data);
+    const openResponse = (identifier: string, data: unknown, actionIdentifier?: string | null): void => {
+      const key = notificationResponseKey(identifier, actionIdentifier);
+      if (handled.has(key)) return;
+      handled.add(key);
+      const route = routeFromPushData(data, actionIdentifier);
       if (route) router.push(route);
     };
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      openResponse(response.notification.request.identifier, response.notification.request.content.data);
+      openResponse(
+        response.notification.request.identifier,
+        response.notification.request.content.data,
+        response.actionIdentifier,
+      );
     });
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) openResponse(response.notification.request.identifier, response.notification.request.content.data);
+      if (response) {
+        openResponse(
+          response.notification.request.identifier,
+          response.notification.request.content.data,
+          response.actionIdentifier,
+        );
+      }
     });
     return () => subscription.remove();
   }, [ready, unlocked, router]);

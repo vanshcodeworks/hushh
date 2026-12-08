@@ -1,4 +1,4 @@
-import { PushPayloadSchema, type PushPayload } from '@hushh/contracts';
+import { PushPayloadSchema, notificationCategoryIdForKind, type PushPayload } from '@hushh/contracts';
 import type { NotificationDeviceRow } from './devices-repo.js';
 
 /**
@@ -8,6 +8,18 @@ import type { NotificationDeviceRow } from './devices-repo.js';
  */
 export interface PushSender {
   send(device: { token: string }, payload: PushPayload): Promise<void>;
+}
+
+/**
+ * FCM `data` for a payload: the opaque routing fields plus, for kinds with
+ * quick actions, `categoryId` — the key expo-notifications' Android builder
+ * reads (`notificationData["categoryId"]`) to attach the on-device
+ * registered category actions ("Reply with voice" / "Call back").
+ * Kinds without actions (capsule/wave) get no categoryId, unchanged.
+ */
+export function fcmDataForPayload(payload: PushPayload): Record<string, string> {
+  const categoryId = notificationCategoryIdForKind(payload.data.kind);
+  return categoryId ? { ...payload.data, categoryId } : { ...payload.data };
 }
 
 export function isGenericPushPayload(payload: unknown): boolean {
@@ -40,7 +52,7 @@ export class FcmPushSender implements PushSender {
     await this.app.messaging().send({
       token: device.token,
       notification: { title: payload.title, body: payload.body },
-      data: payload.data,
+      data: fcmDataForPayload(payload),
       android: { priority: 'high' },
     });
   }
