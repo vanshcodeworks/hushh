@@ -1,13 +1,16 @@
 /**
  * Privacy promise: what is stored, what is not, and what the server can see.
- * One action to continue into device identity.
+ * One action carries on into the voice handle, and nothing here is requested
+ * silently.
  */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { HushButton, EncryptedBadge } from '~/components';
-import { useTheme } from '~/theme';
-import { OnboardingBack } from './_layout';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '~/design';
+import { EncryptedBadge } from '~/components';
+import { useFontsReady, useTheme } from '~/theme';
+import { OnboardingHeader, PillButton } from './welcome';
 
 const PROMISES: readonly string[] = [
   'Audio is encrypted on this device before it is uploaded. The server moves opaque bytes only.',
@@ -18,51 +21,107 @@ const PROMISES: readonly string[] = [
 
 export default function PrivacyRoute(): React.ReactElement {
   const theme = useTheme();
+  const fontsReady = useFontsReady();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
+  if (!fontsReady) {
+    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+  }
+
   return (
-    <View style={[styles.wrap, { backgroundColor: theme.colors.background }]}>
-      <OnboardingBack onPress={() => router.back()} />
+    <View
+      style={[
+        styles.wrap,
+        {
+          backgroundColor: theme.colors.background,
+          paddingTop: insets.top + theme.spacing['3xl'],
+          paddingBottom: insets.bottom + theme.spacing['3xl'],
+        },
+      ]}
+    >
+      <OnboardingHeader step="STEP 2 OF 5" onBack={() => router.back()} />
 
-      <Text
-        allowFontScaling
-        accessibilityRole="header"
-        style={{ ...theme.typography.title, color: theme.colors.textPrimary }}
-      >
-        what HUSHH promises
-      </Text>
+      <View style={[styles.body, { gap: theme.spacing.xl }]}>
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text
+            allowFontScaling
+            accessibilityRole="header"
+            style={{ ...theme.typography['headline-lg'], color: theme.colors.onBackground }}
+          >
+            What HUSSH promises
+          </Text>
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
+          >
+            Four promises. No fine print, and no phone number required.
+          </Text>
+        </View>
 
-      <View style={styles.list}>
-        {PROMISES.map((promise) => (
-          <View key={promise} style={styles.row}>
-            <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
-            <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary, flex: 1 }}>
-              {promise}
-            </Text>
-          </View>
-        ))}
+        <View style={{ gap: theme.spacing.md }}>
+          {PROMISES.map((promise) => (
+            <View
+              key={promise}
+              style={[
+                styles.promise,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outlineVariant,
+                  borderRadius: theme.radius.xl,
+                  padding: theme.spacing.lg,
+                  gap: theme.spacing.md,
+                },
+              ]}
+            >
+              <Icon name="check" color={theme.colors.primary} size={16} />
+              <Text
+                allowFontScaling
+                style={{ ...theme.typography['body-md'], color: theme.colors.onSurface, flex: 1 }}
+              >
+                {promise}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={[styles.badgeRow, { gap: theme.spacing.md }]}>
+          <EncryptedBadge verified={false} />
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, flex: 1 }}
+          >
+            identities are compared out-of-band in Trust Check
+          </Text>
+        </View>
       </View>
 
-      <View style={styles.badgeRow}>
-        <EncryptedBadge verified={false} />
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-          identities are compared out-of-band in Trust Check
-        </Text>
-      </View>
-
-      <HushButton
+      <PillButton
         label="continue"
-        onPress={() => router.push('/(onboarding)/identity')}
-        accessibilityHint="moves on to device identity"
+        accessibilityHint="moves on to your voice handle"
+        onPress={() => router.push('/(onboarding)/create-account')}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: 28, gap: 16 },
-  list: { gap: 14 },
-  row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  wrap: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  body: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  promise: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderWidth: 1,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
 });

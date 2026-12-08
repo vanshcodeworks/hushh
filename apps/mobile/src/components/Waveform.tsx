@@ -1,12 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useTheme } from '~/theme';
 
 export interface WaveformProps {
@@ -17,6 +11,7 @@ export interface WaveformProps {
   height?: number;
   barWidth?: number;
   barGap?: number;
+  /** Subtle reactive boost while recording/live. */
   animate?: boolean;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
@@ -27,7 +22,7 @@ export function Waveform({
   progress = 0,
   height = 40,
   barWidth = 3,
-  barGap = 3,
+  barGap = 6,
   animate = false,
   style,
   accessibilityLabel = 'audio waveform',
@@ -38,8 +33,9 @@ export function Waveform({
   useEffect(() => {
     if (!animate) return;
     pulse.value = 0;
-    pulse.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }), -1, true);
-  }, [animate, pulse]);
+    const { duration, easing } = theme.motion.callPulse;
+    pulse.value = withRepeat(withTiming(1, { duration, easing: Easing.bezier(...easing) }), -1, true);
+  }, [animate, pulse, theme.motion.callPulse]);
 
   const bars = useMemo(() => normalize(values, height), [values, height]);
 
@@ -58,10 +54,8 @@ export function Waveform({
           progress={progress}
           barWidth={barWidth}
           barGap={barGap}
-          activeColor={theme.colors.waveformProgress}
-          idleColor={theme.colors.waveformTrack}
-          animate={animate}
-          pulse={pulse}
+          activeColor={theme.colors.primary}
+          idleColor={theme.colors.outline}
         />
       ))}
     </View>
@@ -77,8 +71,6 @@ function Bar({
   barGap,
   activeColor,
   idleColor,
-  animate,
-  pulse,
 }: {
   index: number;
   bar: number;
@@ -88,21 +80,20 @@ function Bar({
   barGap: number;
   activeColor: string;
   idleColor: string;
-  animate: boolean;
-  pulse: { value: number };
 }): React.ReactElement {
   const threshold = index / Math.max(1, total);
-  const played = threshold <= progress;
-  const style = useAnimatedStyle(() => {
-    const boost = animate ? 0.25 + (index % 4) * 0.12 : 0;
-    return {
-      height: bar * (1 + boost * pulse.value),
-      backgroundColor: played ? activeColor : idleColor,
-      opacity: played ? 1 : 0.5,
-    };
-  });
 
-  return <Animated.View style={[{ width: barWidth, marginRight: barGap, borderRadius: barGap }, style]} />;
+  return (
+    <View
+      style={{
+        width: barWidth,
+        marginRight: barGap,
+        borderRadius: barGap,
+        height: Math.max(3, bar),
+        backgroundColor: progress > threshold ? activeColor : idleColor,
+      }}
+    />
+  );
 }
 
 /** Deterministically pad/reduce values to a fixed bar count. */

@@ -11,6 +11,9 @@ export function formatDuration(ms: number): string {
 
 export interface DurationLabelProps {
   durationMs: number;
+  color?: string;
+  /** mono-sm (compact) or mono-md (player-sized). */
+  size?: 'sm' | 'md';
   style?: StyleProp<TextStyle>;
   /** Human wording for screen readers. */
   accessibilityLabel?: string;
@@ -18,16 +21,19 @@ export interface DurationLabelProps {
 
 export function DurationLabel({
   durationMs,
+  color,
+  size = 'sm',
   style,
   accessibilityLabel,
 }: DurationLabelProps): React.ReactElement {
   const theme = useTheme();
   const label = formatDuration(durationMs);
+  const mono = size === 'sm' ? theme.typography['mono-sm'] : theme.typography['mono-md'];
   return (
     <Text
       allowFontScaling
       accessibilityLabel={accessibilityLabel ?? `${label} duration`}
-      style={[{ ...theme.typography.caption, color: theme.colors.textSecondary }, style]}
+      style={[mono, { color: color ?? theme.colors.onSurfaceVariant, fontVariant: ['tabular-nums'] }, style]}
     >
       {label}
     </Text>

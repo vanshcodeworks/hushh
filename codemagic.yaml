@@ -9,15 +9,13 @@
 #   - .nvmrc (22.13.1) / engines >=22.13.0       -> `environment.node`
 #   - apps/mobile/app.config.ts + assets/        -> `expo prebuild`
 #
-# KNOWN BLOCKERS AT THE TIME OF WRITING (must be fixed before the first green build):
-#   1. apps/mobile/app.config.ts loads the local plugin `./plugins/withHushhNative.js`,
-#      which DOES NOT EXIST in the repository. `expo prebuild` resolves plugins from
-#      app.config.ts and will fail until that file is added by the native agent.
-#   2. There is no `apps/mobile/app/` (or `src/app/`) route tree, although
-#      package.json `main` is `expo-router/entry`. The JS bundle step cannot succeed
-#      without routes.
-#   Both are tracked in docs/IMPLEMENTATION_STATUS.md; neither is fixable here because
-#   this file may not create or edit other files.
+# STATUS: never executed. The two blockers that existed when this file was written are
+# now fixed in the repo, so a first green build is plausible but still unproven:
+#   1. apps/mobile/plugins/withHushhNative.js now exists (config plugin, unit-tested).
+#   2. apps/mobile/app/ contains the Expo Router route tree (24 routes),
+#      matching package.json `main: expo-router/entry`.
+# A production APK also needs EXPO_PUBLIC_API_URL / EXPO_PUBLIC_WS_URL /
+# EXPO_PUBLIC_APP_ENV set as secure Codemagic environment variables.
 #
 # Credentials: NO keystore, password, alias or base64 blob is committed to this file.
 # Release signing reads only Codemagic-side values (see docs/release/CODEMAGIC_SETUP.md).

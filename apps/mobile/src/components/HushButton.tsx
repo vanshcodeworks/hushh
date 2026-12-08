@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -10,6 +9,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '~/theme';
+import { AnimatedPressable, usePressScale } from './press';
 
 export type HushButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type HushButtonSize = 'sm' | 'md' | 'lg';
@@ -21,6 +21,8 @@ export interface HushButtonProps {
   size?: HushButtonSize;
   disabled?: boolean;
   loading?: boolean;
+  /** Optional leading glyph. */
+  icon?: React.ReactNode;
   haptic?: boolean;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
@@ -34,6 +36,7 @@ export function HushButton({
   size = 'md',
   disabled = false,
   loading = false,
+  icon,
   haptic = true,
   accessibilityHint,
   style,
@@ -41,26 +44,27 @@ export function HushButton({
 }: HushButtonProps): React.ReactElement {
   const theme = useTheme();
   const inactive = disabled || loading;
+  const { animatedStyle, onPressIn, onPressOut } = usePressScale();
 
+  const solid = variant !== 'ghost';
   const background = {
-    primary: theme.colors.accent,
+    primary: theme.colors.primary,
     secondary: theme.colors.secondary,
     ghost: 'transparent',
-    danger: theme.colors.danger,
+    danger: theme.colors.error,
   }[variant];
-
   const foreground = {
-    primary: theme.colors.background,
-    secondary: theme.colors.textPrimary,
-    ghost: theme.colors.textPrimary,
-    danger: theme.colors.background,
+    primary: theme.colors.onPrimary,
+    secondary: theme.colors.onSecondary,
+    ghost: theme.colors.primary,
+    danger: theme.colors.onError,
   }[variant];
 
-  const height = { sm: 40, md: theme.touch.buttonHeight, lg: 64 }[size];
-  const fontSize = { sm: 14, md: 16, lg: 18 }[size];
+  const height = { sm: 40, md: theme.touch.minTarget, lg: 64 }[size];
+  const type = size === 'sm' ? theme.typography['label-sm'] : theme.typography['label-lg'];
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
@@ -72,31 +76,30 @@ export function HushButton({
         if (haptic) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
       }}
-      style={({ pressed }) => [
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      style={[
         styles.base,
         {
           minHeight: height,
-          borderRadius: theme.radius.pill,
+          borderRadius: theme.radius.full,
           backgroundColor: background,
-          opacity: inactive ? 0.45 : pressed ? 0.86 : 1,
           borderWidth: variant === 'ghost' ? 1 : 0,
-          borderColor: theme.colors.border,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          borderColor: theme.colors.outlineVariant,
+          opacity: inactive ? 0.45 : 1,
         },
+        animatedStyle,
         style,
       ]}
     >
       <View style={styles.content}>
+        {icon ? <View style={styles.icon}>{icon}</View> : null}
         {loading ? <ActivityIndicator color={foreground} style={styles.spinner} /> : null}
-        <Text
-          allowFontScaling
-          numberOfLines={1}
-          style={{ ...theme.typography.label, color: foreground, fontSize }}
-        >
+        <Text allowFontScaling numberOfLines={1} style={[type, { color: foreground }]}>
           {label}
         </Text>
       </View>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -111,6 +114,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  icon: { alignItems: 'center', justifyContent: 'center' },
   spinner: {
     marginRight: 2,
   },

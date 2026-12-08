@@ -11,8 +11,8 @@ export interface EncryptedBadgeProps {
 /** Honest security indicator: connected is not the same as verified. */
 export function EncryptedBadge({ verified = false, size = 'sm' }: EncryptedBadgeProps): React.ReactElement {
   const theme = useTheme();
-  const color = verified ? theme.colors.success : theme.colors.textSecondary;
-  const padding = size === 'sm' ? 4 : 6;
+  const color = verified ? theme.colors.success : theme.colors.onSurfaceVariant;
+  const mono = size === 'sm' ? theme.typography['mono-sm'] : theme.typography['mono-md'];
   return (
     <View
       accessibilityRole="text"
@@ -20,24 +20,15 @@ export function EncryptedBadge({ verified = false, size = 'sm' }: EncryptedBadge
       style={[
         styles.badge,
         {
-          paddingVertical: padding,
-          paddingHorizontal: padding + 2,
-          borderRadius: theme.radius.sm,
+          borderRadius: theme.radius.full,
           borderColor: color,
+          backgroundColor: theme.colors.surface,
+          paddingHorizontal: size === 'sm' ? theme.spacing.sm : theme.spacing.md,
+          paddingVertical: theme.spacing.xs,
         },
       ]}
     >
-      <Text
-        allowFontScaling
-        style={{
-          ...theme.typography.caption,
-          color,
-          textTransform: 'uppercase',
-          letterSpacing: 0.6,
-        }}
-      >
-        {verified ? 'verified' : 'private'}
-      </Text>
+      <Text allowFontScaling style={[mono, { color }]}>{verified ? 'verified' : 'encrypted'}</Text>
     </View>
   );
 }

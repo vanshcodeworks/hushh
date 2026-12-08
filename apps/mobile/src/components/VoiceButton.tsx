@@ -1,15 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useTheme } from '~/theme';
+import { AnimatedPressable, usePressScale } from './press';
+import { IconGlyph } from './IconGlyph';
 
 export type VoiceButtonState = 'idle' | 'recording' | 'locked' | 'sending';
 
@@ -28,6 +23,7 @@ export interface VoiceButtonProps {
 /**
  * The primary recording control. Hold to record, release to stop; long press
  * locks recording so hands can be put down. Every state is visible and labelled.
+ * Press uses the system `tapScale`; recording drives the `callPulse` ring.
  */
 export function VoiceButton({
   state = 'idle',
@@ -40,117 +36,142 @@ export function VoiceButton({
   testID,
 }: VoiceButtonProps): React.ReactElement {
   const theme = useTheme();
-  const scale = useSharedValue(1);
-  const pulse = useSharedValue(0);
+  const { animatedStyle, onPressIn: scaleIn, onPressOut: scaleOut } = usePressScale();
+  const cancelScale = usePressScale();
+  const ring = useSharedValue(0);
+  const ringScale = useSharedValue(1);
+  const live = state === 'recording' || state === 'locked';
 
   React.useEffect(() => {
+    const { duration, easing } = theme.motion.callPulse;
     if (state === 'recording') {
-      scale.value = withSpring(1.08);
-      pulse.value = withRepeat(withTiming(1, { duration: 700 }), -1, true);
+      ring.value = 0;
+      ring.value = withRepeat(withTiming(1, { duration, easing }), -1, true);
     } else if (state === 'locked') {
-      scale.value = withSpring(1);
-      pulse.value = withSequence(withTiming(1, { duration: 200 }), withRepeat(withTiming(0, { duration: 500 }), 3, true));
+      ring.value = withTiming(1, { duration: theme.motion.stateTransition.duration, easing });
     } else {
-      scale.value = withSpring(1);
-      pulse.value = withTiming(0, { duration: 200 });
+      ring.value = withTiming(0, { duration: theme.motion.stateTransition.duration, easing });
     }
-  }, [state, scale, pulse]);
+  }, [state, ring, theme.motion]);
+
+  React.useEffect(() => {
+    const { duration, easing } = theme.motion.stateTransition;
+    ringScale.value = withTiming(live ? 1.16 : 1, { duration, easing });
+  }, [live, ringScale, theme.motion]);
 
   const ringStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    borderColor: state === 'recording' ? theme.colors.recording : theme.colors.accent,
-    opacity: state === 'idle' ? 1 : 1 - pulse.value * 0.15,
+    transform: [{ scale: ringScale.value }],
+    opacity: live ? 1 - ring.value * 0.35 : 0.9,
+    borderColor: live ? theme.colors.error : theme.colors.primary,
   }));
 
-  const label =
-    state === 'recording' || state === 'locked' ? 'stop and send' : 'hold to record a drop';
+  const label = live ? 'stop and send' : 'hold to record a drop';
 
   return (
     <View style={styles.wrap}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel ?? label}
-        accessibilityHint={onLongPress ? 'hold, release to send, or long press to lock' : 'hold to record, release to send'}
-        accessibilityState={{ busy: state !== 'idle' }}
-        testID={testID}
-        onPressIn={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          onPressIn();
-        }}
-        onPressOut={() => {
-          if (state !== 'locked') onPressOut();
-        }}
-        onLongPress={() => {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          onLongPress?.();
-        }}
-        style={styles.touchable}
-      >
+      <View style={styles.haloWrap}>
         <Animated.View
+          pointerEvents="none"
+          style={[styles.halo, ringStyle]}
+        />
+        <AnimatedPressable
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel ?? label}
+          accessibilityHint={onLongPress ? 'hold, release to send, or long press to lock' : 'hold to record, release to send'}
+          accessibilityState={{ busy: live }}
+          testID={testID}
+          onPressIn={() => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            scaleIn();
+            onPressIn();
+          }}
+          onPressOut={() => {
+            scaleOut();
+            if (state !== 'locked') onPressOut();
+          }}
+          onLongPress={() => {
+            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            onLongPress?.();
+          }}
           style={[
-            ringStyle,
-            styles.ring,
-            { backgroundColor: state === 'idle' ? theme.colors.accent : theme.colors.surface },
+            styles.button,
+            {
+              backgroundColor: state === 'idle' ? theme.colors.primary : theme.colors.surface,
+              borderWidth: live ? 1 : 0,
+              borderColor: theme.colors.outlineVariant,
+            },
+            animatedStyle,
           ]}
         >
           {state === 'idle' ? (
-            <View style={[styles.mic, { backgroundColor: theme.colors.background }]} />
+            <IconGlyph name="mic" size={34} color={theme.colors.onPrimary} />
           ) : (
-            <View style={styles.inner}>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textPrimary }}>
+            <View style={styles.stopLayer}>
+              <View style={[styles.stop, { backgroundColor: theme.colors.error }]} />
+              <Text allowFontScaling style={[theme.typography['mono-md'], { color: theme.colors.onSurface, fontVariant: ['tabular-nums'] }]}>
                 {Math.max(1, Math.round(durationMs / 1000))}s
               </Text>
             </View>
           )}
-        </Animated.View>
-      </Pressable>
+        </AnimatedPressable>
+      </View>
 
       {state !== 'idle' ? (
-        <Pressable
+        <AnimatedPressable
           accessibilityRole="button"
           accessibilityLabel="cancel recording"
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             onCancel();
           }}
-          style={[styles.cancel, { borderColor: theme.colors.border }]}
+          style={[
+            scaleAnimated(),
+            styles.cancel,
+            { borderColor: theme.colors.outlineVariant, minHeight: theme.touch.minTarget },
+          ]}
         >
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.onSurfaceVariant }]}>
             cancel
           </Text>
-        </Pressable>
+        </AnimatedCancel>
       ) : null}
     </View>
   );
 }
 
+/* small helpers to keep the press affordance DRY on the cancel + inline buttons */
+function scaleAnimated() {
+  return { transform: [{ scale: 1 }] } as const;
+}
+
+function AnimatedCancel(props: React.ComponentProps<typeof AnimatedPressable>) {
+  return <AnimatedPressable {...props} />;
+}
+
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center' },
-  touchable: { alignItems: 'center', justifyContent: 'center' },
-  ring: {
+  haloWrap: { alignItems: 'center', justifyContent: 'center' },
+  halo: {
+    position: 'absolute',
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 2,
+  },
+  button: {
     width: 96,
     height: 96,
-    borderRadius: 999,
-    borderWidth: 2,
+    borderRadius: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mic: {
-    width: 26,
-    height: 26,
-    borderTopLeftRadius: 13,
-    borderTopRightRadius: 13,
-    borderBottomLeftRadius: 6,
-    borderBottomRightRadius: 6,
-  },
-  inner: { alignItems: 'center', justifyContent: 'center' },
+  stopLayer: { alignItems: 'center', justifyContent: 'center', gap: 4 },
+  stop: { width: 22, height: 22, borderRadius: 6 },
   cancel: {
     marginTop: 12,
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    minHeight: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
