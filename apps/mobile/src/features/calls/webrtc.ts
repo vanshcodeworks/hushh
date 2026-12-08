@@ -201,7 +201,10 @@ type AudioRouteModule = {
 
 function routeModule(): AudioRouteModule | null {
   const modules = NativeModules as unknown as Record<string, AudioRouteModule | undefined>;
+  // HushhNative owns Android AudioManager routing in this build;
+  // react-native-webrtc 155 exposes no speaker/route control.
   return (
+    modules.HushhNative ??
     modules.RTCWebRTCModule ??
     modules.RTCAudioSession ??
     modules.RNWebrtcAudioModule ??

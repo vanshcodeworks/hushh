@@ -1,5 +1,7 @@
 package io.hushh.native
 
+import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
@@ -123,7 +125,91 @@ class HushhNativeModule : Module() {
       requireAlias(alias)
       isKeystoreKeyHardwareBacked(alias)
     }
+
+    /**
+     * Call audio routing. WebRTC owns the ADM; the app-level AudioManager
+     * speaker flag is how Android selects loudspeaker vs earpiece during a
+     * MODE_IN_COMMUNICATION session, so JS flips it here and reads it back.
+     */
+    Function("setSpeakerphoneOn") { on: Boolean ->
+      val audio = audioManager()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        audio.setCommunicationDevice(
+          if (on) {
+            audio.availableCommunicationDevices.firstOrNull { it.type == AudioManager.GET_DEVICE_TYPE_SPEAKER }
+          } else {
+            audio.availableCommunicationDevices.firstOrNull { it.type == AudioManager.GET_DEVICE_TYPE_BUILTIN_EARPIECE }
+          },
+        )
+      } else {
+        @Suppress("DEPRECATION")
+        audio.isSpeakerphoneOn = on
+      }
+      audio.isSpeakerphoneOn
+    }
+
+    Function("isSpeakerphoneOn") { ->
+      audioManager().isSpeakerphoneOn
+    }
+
+    Function("getAudioRoutes") { ->
+      val audio = audioManager()
+      val routes = mutableListOf<String>()
+      if (audio.isSpeakerphoneOn) routes.add("speaker") else routes.add("earpiece")
+      if (audio.isBluetoothScoOn || audio.isBluetoothA2dpOn) routes.add("bluetooth")
+      routes
+    }
+
+    Function("setAudioRoute") { route: String ->
+      val audio = audioManager()
+      when (route) {
+        "speaker" -> {
+          @Suppress("DEPRECATION")
+          audio.isBluetoothScoOn = false
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audio.setCommunicationDevice(
+              audio.availableCommunicationDevices.firstOrNull { it.type == AudioManager.GET_DEVICE_TYPE_SPEAKER },
+            )
+          } else {
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = true
+          }
+        }
+        "bluetooth" -> {
+          @Suppress("DEPRECATION")
+          audio.startBluetoothSco()
+          @Suppress("DEPRECATION")
+          audio.isBluetoothScoOn = true
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val bt = audio.availableCommunicationDevices.firstOrNull {
+              it.type == AudioManager.GET_DEVICE_TYPE_BLE_HEADSET ||
+                it.type == AudioManager.GET_DEVICE_TYPE_BLUETOOTH_SCO
+            }
+            if (bt != null) audio.setCommunicationDevice(bt)
+          } else {
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = false
+          }
+        }
+        else -> {
+          @Suppress("DEPRECATION")
+          audio.isBluetoothScoOn = false
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audio.setCommunicationDevice(
+              audio.availableCommunicationDevices.firstOrNull { it.type == AudioManager.GET_DEVICE_TYPE_BUILTIN_EARPIECE },
+            )
+          } else {
+            @Suppress("DEPRECATION")
+            audio.isSpeakerphoneOn = false
+          }
+        }
+      }
+      true
+    }
   }
+
+  private fun audioManager(): AudioManager =
+    appContext.reactContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
   // --- Internals -------------------------------------------------------------------
 
