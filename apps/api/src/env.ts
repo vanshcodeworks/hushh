@@ -8,6 +8,15 @@ const EnvSchema = z.object({
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   APP_ORIGIN: z.string().default('*'),
+  /**
+   * bcrypt cost. 12 is the desktop default but costs ~300 ms on a 1-OCPU ARM
+   * core; 10 keeps login under ~80 ms there while remaining acceptable for a
+   * private testing deployment. Never below 10.
+   */
+  BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
+  /** Node-postgres pool ceiling. Keep it below Postgres max_connections. */
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug']).default('info'),
   R2_ACCOUNT_ID: z.string().optional(),
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),

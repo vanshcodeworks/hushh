@@ -37,7 +37,7 @@ export function registerAuth(app: FastifyInstance, opts: AuthModuleOptions): voi
     if (existingDevice.length > 0) throw conflict('device id already registered');
 
     const userId = randomUUID();
-    const passwordHash = await app.bcrypt.hash(body.password, 12);
+    const passwordHash = await app.bcrypt.hash(body.password, app.env.BCRYPT_ROUNDS);
 
     await app.db.transaction(async (tx) => {
       await tx.insert(users).values({

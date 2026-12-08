@@ -1,4 +1,4 @@
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   ContactRequestCreateSchema,
@@ -18,25 +18,34 @@ const RequestIdSchema = z.object({ requestId: z.string().uuid() });
 export function registerContacts(app: FastifyInstance, opts: { hub: RealtimeHub }): void {
   app.get('/v1/contacts', { preHandler: [app.authenticate] }, async (request) => {
     const rows = await app.db.select().from(contacts).where(eq(contacts.ownerId, request.auth.sub));
-    const result = [];
-    for (const row of rows) {
-      const peer = await app.db.select().from(users).where(eq(users.id, row.peerId)).limit(1);
-      if (!peer[0] || peer[0].deletedAt) continue;
-      const identity = await app.db
+    if (rows.length === 0) return [];
+
+    // Three queries total instead of three per contact.
+    const peerIds = rows.map((row) => row.peerId);
+    const [peerRows, identityRows] = await Promise.all([
+      app.db.select().from(users).where(inArray(users.id, peerIds)),
+      app.db
         .select()
         .from(app.schema.identities)
-        .where(eq(app.schema.identities.userId, row.peerId))
-        .limit(1);
-      const currentFingerprint = identity[0]?.fingerprint ?? '';
+        .where(inArray(app.schema.identities.userId, peerIds)),
+    ]);
+    const peerById = new Map(peerRows.map((peer) => [peer.id, peer]));
+    const fingerprintById = new Map(identityRows.map((row) => [row.userId, row.fingerprint]));
+
+    const result = [];
+    for (const row of rows) {
+      const peer = peerById.get(row.peerId);
+      if (!peer || peer.deletedAt) continue;
+      const currentFingerprint = fingerprintById.get(row.peerId) ?? '';
       result.push(
         ContactSchema.parse({
           id: row.id,
-          userId: peer[0].id,
-          username: peer[0].username,
-          displayName: peer[0].displayName,
-          avatarUrl: peer[0].avatarUrl,
-          status: peer[0].status,
-          availability: peer[0].availability,
+          userId: peer.id,
+          username: peer.username,
+          displayName: peer.displayName,
+          avatarUrl: peer.avatarUrl,
+          status: peer.status,
+          availability: peer.availability,
           isFavourite: row.favourite,
           isBlocked: false,
           verified: row.verified,

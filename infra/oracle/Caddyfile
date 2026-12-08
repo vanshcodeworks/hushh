@@ -1,0 +1,27 @@
+{
+	email admin@example.com
+	# Uncomment only if you are testing and hitting ACME rate limits.
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+{$DOMAIN} {
+	encode gzip zstd
+
+	# The API holds all REST routes and the WebSocket at /v1/ws.
+	reverse_proxy /v1/* 127.0.0.1:3000
+
+	# WebSocket upgrade headers.
+	@ws {
+		header Connection *Upgrade*
+		header Upgrade websocket
+	}
+	reverse_proxy @ws 127.0.0.1:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}

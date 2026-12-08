@@ -1,0 +1,11 @@
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": ["http://localhost:8081", "http://localhost:19006"],
+      "AllowedMethods": ["GET", "PUT", "HEAD", "POST"],
+      "AllowedHeaders": ["content-type", "content-length", "x-amz-*", "x-amz-meta-*"],
+      "ExposeHeaders": ["etag", "x-amz-*"],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+}

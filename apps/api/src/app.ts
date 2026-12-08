@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import websocket from '@fastify/websocket';
+import compress from '@fastify/compress';
 import bcrypt from 'bcryptjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -46,7 +47,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   const app = fastifyFactory({
     logger: {
-      level: 'info',
+      level: env.LOG_LEVEL,
       redact: [
         'req.headers.authorization',
         'req.headers.cookie',
@@ -87,6 +88,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   await app.register(websocket);
+
+  // Gzip JSON responses: metadata payloads compress ~5x, which matters when the
+  // DB and API share a 1-OCPU/1-GB VM.
+  await app.register(compress, { global: true, encodings: ['gzip', 'deflate'] });
 
   // Raw ciphertext bodies are handled explicitly by the media route.
   app.addContentTypeParser(

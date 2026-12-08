@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   CreateMessageRequestSchema,
@@ -249,7 +249,7 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
       }
       const nextCursor =
         rows.length > query.limit && filtered.length > 0 ? filtered[filtered.length - 1]!.id : undefined;
-      return { items: await Promise.all(filtered.map((row) => toMessage(app, row))), nextCursor };
+      return { items: await toMessages(app, filtered), nextCursor };
     },
   );
 
@@ -457,4 +457,42 @@ export async function toMessage(app: FastifyInstance, row: typeof messages.$infe
     readAt: row.readAt ? row.readAt.toISOString() : null,
     reactions: reactions.map((r) => r.emoji),
   });
+}
+
+/**
+ * Serialize many messages with ONE reactions query instead of one per row.
+ * On a 1-OCPU VM a 50-row inbox otherwise costs 51 round trips.
+ */
+export async function toMessages(app: FastifyInstance, rows: (typeof messages.$inferSelect)[]) {
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
+  const reactionRows = await app.db
+    .select()
+    .from(app.schema.messageReactions)
+    .where(inArray(app.schema.messageReactions.messageId, ids));
+  const byMessage = new Map<string, string[]>();
+  for (const reaction of reactionRows) {
+    const bucket = byMessage.get(reaction.messageId) ?? [];
+    bucket.push(reaction.emoji);
+    byMessage.set(reaction.messageId, bucket);
+  }
+  return rows.map((row) =>
+    MessageSchema.parse({
+      id: row.id,
+      kind: row.kind,
+      senderId: row.senderId,
+      recipientId: row.recipientId,
+      roomId: row.roomId,
+      replyToId: row.replyToId,
+      objectId: row.objectId,
+      durationMs: row.durationMs,
+      waveform: row.waveform,
+      createdAt: row.createdAt.toISOString(),
+      expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
+      playOnce: row.playOnce,
+      deliveredAt: row.deliveredAt ? row.deliveredAt.toISOString() : null,
+      readAt: row.readAt ? row.readAt.toISOString() : null,
+      reactions: byMessage.get(row.id) ?? [],
+    }),
+  );
 }
