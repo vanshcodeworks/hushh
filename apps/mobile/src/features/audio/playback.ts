@@ -199,7 +199,16 @@ async function decryptForLocalDevice(
   preferredFingerprint?: string,
 ): Promise<Uint8Array> {
   const adapter = getCryptoAdapter();
-  const deviceId = await adapter.currentDeviceId();
+  let deviceId: string;
+  try {
+    deviceId = await adapter.currentDeviceId();
+  } catch {
+    throw new DropPlaybackError(
+      'unavailable',
+      messageId,
+      'this device has no HUSHH identity, so the Drop cannot be decrypted here',
+    );
+  }
 
   if (Object.keys(envelope.wrappedKeys).length === 0) {
     throw new DropPlaybackError('unavailable', messageId, 'this Drop has no wrapped key for this device');

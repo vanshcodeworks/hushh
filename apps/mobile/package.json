@@ -13,6 +13,9 @@
     "check": "expo-doctor"
   },
   "dependencies": {
+    "@expo-google-fonts/ibm-plex-mono": "^0.4.2",
+    "@expo-google-fonts/outfit": "^0.4.3",
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/ui": "~58.1.0",
     "@hushh/config": "workspace:*",
     "@hushh/contracts": "workspace:*",

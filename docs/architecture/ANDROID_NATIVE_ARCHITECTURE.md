@@ -5,8 +5,10 @@
   state, `addUserInteractionListener` for taps. Widget runtime is isolated: no hooks, no async work, no module-scope values.
   Direct in-widget audio decoding is therefore NOT claimed. Play/reply actions use a deep link that opens the app and
   starts the native playback service.
-- Playback: a foreground service with MediaSession/Media3-style controls and a notification action bridge.
-- Recording: foreground service with a visible notification; microphone used only during an explicit user action.
+- Playback: a foreground service with a MediaSession-compatible notification (`PlaybackService.kt`). It plays a
+  file it is handed; it does not decrypt. Not started by anything yet.
+- Recording: microphone foreground service with a visible notification (`RecordingService.kt`). Not started by
+  anything yet.
 - Keystore: Android Keystore-backed keys. Public material only leaves the device.
 - Calls: WebRTC via `react-native-webrtc` with an Expo development build. Incoming calls use Expo Notifications
   with a full-screen intent where permitted; Telecom integration is planned behind a flag until verified on device.
@@ -88,7 +90,7 @@ only always-works state change, and the deep link is the only reliable "wake the
 | **App force-stopped** | Same as reboot. The widget keeps the last snapshot. | Same as above. The widget never claims freshness it does not have — no relative timestamps, no "now" countdowns. |
 | **Offline** | Taps still fire; `Linking.openURL` succeeds locally but the app's fetch fails. | The app must show an explicit offline state, not a spinner that never resolves. `updateInbox` should never be called with stale data presented as current; the next successful sync replaces the snapshot. |
 | **Notification permission denied** (Android 13+) | Widget placements still work; the widget's own notification channel is unusable. | `enablePushNotifications` adds `POST_NOTIFICATIONS` to the manifest; it does not grant it. Recording and playback use foreground-service notifications, which are exempt from `POST_NOTIFICATIONS` and therefore always visible. UI copy must not imply a "new Drop" notification without the permission. |
-| **Expired / revoked auth** | The widget shows the last snapshot from before the session ended; taps open the app, which bounces to sign-in. | The app must not silently keep rendering a previous session's contact list. `clearTokens` must trigger `updateQuickVoice`/`updateInbox`/`updateFavourites` with an empty state. A revoked device gets 401 from the API and must not retry indefinitely. |
+| **Expired / revoked auth** | The widget shows the last snapshot from before the session ended; taps open the app, which bounces to sign-in. | The app must not silently keep rendering a previous session's contact list. `app/_layout.tsx` calls `pushEmptyWidgets()` from `onAuthLost`, which now does clear all three. A revoked device gets 401 from the API and must not retry indefinitely. |
 | **Battery optimization / OEM killers** (Xiaomi, Huawei, Oppo, Samsung) | Widgets survive (they are a system surface), but the app process may be killed so the JS listener never runs. | The deep link is the recovery path: it cold-starts the app. Do not rely on the app being alive to keep the widget accurate. |
 | **Launcher does not redraw** | `updateSnapshot` returns without error but the launcher keeps the old frame. | `Widget#reload()` forces a re-render; call it after a snapshot that changed render topology (not just values). There is no timeline API on Android, so a periodic re-push is the only refresh mechanism. |
 | **Expo Go / module missing** | `expo-widgets` and `HushhNative` are unavailable. | Every call in `src/widgets/bridge.ts` and `src/native/index.ts` is wrapped in try/catch, and `hushhNativeAvailable()` lets the UI say "rebuild required" instead of crashing. |
@@ -143,6 +145,34 @@ snapshot, because presenting "no Drops" as a fact is worse than showing the prev
 Offline, nothing is pushed at all. The only path that clears the widgets is
 `pushEmptyWidgets()`, called when the session is gone (auth lost, revoked device) — a
 previous account's contacts must not stay on the home screen.
+
+### Reliability of the pushed snapshots
+
+The general table above covers reboot, force-stop, battery optimization and a launcher that
+does not redraw. What it means for *this* module:
+
+- **Reboot.** `AppWidgetProvider.onUpdate` is called with the last stored props, so the
+  widget renders the last snapshot the app pushed — a real name, a real duration, possibly a
+  stale one. The avatar files live in `widgetsDirectory` on disk and survive the reboot, so
+  avatars keep rendering even before the app runs again. Nothing time-dependent is pushed
+  (no relative "2 min ago", no countdown), so a stale snapshot is visibly stale rather than
+  wrong-looking. `sync.ts` never keeps the app alive to fix it: the refresh happens on the
+  next foreground or the next syncable event.
+- **Force-stop.** Identical to a reboot — the widget host keeps the stored props, and the
+  JS listener inside `bridge.ts` is dead so a widget tap's interaction event is never
+  delivered. Recovery is the deep link, which cold-starts the app. A force-stop also means
+  the JS-side coalescing timer dies mid-flight; the next push starts clean.
+- **Battery optimization / OEM killers** (Xiaomi, Huawei, Oppo, Samsung). Widgets survive
+  (they are a system surface, and the snapshot is stored by the host), but the app process
+  may be killed so the realtime listener never runs and the snapshot silently ages. This is
+  the single largest accuracy gap on the surface: an aggressive OEM can leave a widget
+  showing yesterday's inbox with no error anywhere. There is no `WorkManager` retry and no
+  `updatePeriodMillis` polling in this design, so nothing corrects it until the user opens
+  the app. A background refresh job is the honest fix and is not implemented.
+- **Multiple pushes per event class.** Realtime redelivery after a reconnect re-sends an
+  event the client has already seen, so `sync.ts` re-pushes the same data twice. That is
+  harmless (the snapshot is identical) but it is not free: the second push re-reads the API.
+  No device-verified measurement exists.
 
 ## Recording and playback foreground services
 
@@ -342,6 +372,19 @@ detect a duplicate registration.
 
 The app must also import the widget files once at startup so `createWidget` runs and
 `updateSnapshot` has a live widget to update. Importing `src/native` (which re-exports
-`src/widgets/bridge.ts`, which in turn imports the three widget files) is enough. No
-`src/app/**` entry point imports it yet, so the widgets are not registered at startup
-today.
+`src/widgets/bridge.ts`, which in turn imports the three widget files) is enough.
+`app/_layout.tsx` now does this through `~/widgets/sync`, which imports `./bridge`, which
+imports the three widget files — so the widgets are registered as soon as the root layout
+module is evaluated, before any screen mounts. Keep that import in `_layout.tsx` (or an
+equivalent root module): move it into a screen and the widgets stop being registered.
+
+Two more gaps that this work cannot close, both pre-existing:
+
+- `hushh://call/:contactId` maps to `/call/:contactId`, and the call screen resolves that
+  param as a **call-history id**, not a contact id. So the favourites widget's `call:{id}`
+  target deep-links to a screen that cannot find the call. Fixing it means deciding which
+  identifier the route takes (`app/call/[id].tsx` + `src/widgets/bridge.ts`).
+- The recording screen records with `expo-audio`, not with `RecordingService`. Both paths
+  hold the microphone correctly, but only one of them shows the native foreground
+  notification, so the widget's `record` tap does not (yet) produce the mic notification
+  described above.

@@ -88,12 +88,12 @@ export default function CapsulesRoute(): React.ReactElement {
   const deliverAt = new Date(Date.now() + offsetMs);
   const deliverInFuture = deliverAt.getTime() > Date.now() + 30_000;
 
-  const steps: readonly { label: string; value: number; setter: (next: number) => void; max: number; wrap: boolean }[] = [
+  /** Simple numeric picker: days clamp at 0, hours and minutes wrap. */
+  const STEPS: readonly { label: string; value: number; setter: (next: number) => void; max: number; wrap: boolean }[] = [
     { label: 'days', value: days, setter: setDays, max: MAX_STEP.days, wrap: false },
     { label: 'hours', value: hours, setter: setHours, max: MAX_STEP.hours, wrap: true },
     { label: 'min', value: minutes, setter: setMinutes, max: MAX_STEP.minutes, wrap: true },
   ];
-  const STEPS = steps;
 
   const onCaptured = async (recording: EncryptedAudio): Promise<void> => {
     if (!recipient) {

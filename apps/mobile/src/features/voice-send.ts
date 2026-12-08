@@ -315,15 +315,6 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
     void Audio.setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
   }, []);
 
-  const reset = useCallback((): void => {
-    stopSampling();
-    setState('idle');
-    setDurationMs(0);
-    setLevels([]);
-    samples.current = [];
-    releaseAudioSession();
-  }, [releaseAudioSession, stopSampling]);
-
   const cancel = useCallback((): void => {
     stopSampling();
     if (recorderRef.current.isRecording) void recorderRef.current.stop().catch(() => undefined);
@@ -366,13 +357,14 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
       } catch (cause) {
         if (!alive.current) return;
         releaseAudioSession();
-        setState('idle');
-        setNotice(
-          `${errorMessage(cause)} — encryption of the captured audio is unavailable in this build, so nothing was sent.`,
-        );
+        setNotice(`${errorMessage(cause)} — the take was discarded and nothing was sent.`);
       } finally {
         sending.current = false;
-        if (alive.current) setState('idle');
+        if (alive.current) {
+          setDurationMs(0);
+          setLevels([]);
+          setState('idle');
+        }
       }
     })();
   }, [cancel, durationMs, levels, releaseAudioSession]);

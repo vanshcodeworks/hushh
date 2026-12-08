@@ -10,7 +10,7 @@
  * locally and sent on reconnect, and the list only ever labels a row with its
  * true queue state (`deliveryLabel`), never "sent".
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { stateOf } from '@hushh/config';
@@ -75,6 +75,7 @@ export default function PingsRoute(): React.ReactElement {
   const [expireHour, setExpireHour] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [pendingStart, setPendingStart] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
 
   const circle = useMemo(() => (contacts.data ?? []).filter((contact) => !contact.isBlocked), [contacts.data]);
@@ -113,7 +114,7 @@ export default function PingsRoute(): React.ReactElement {
           text: outcome.queued
             ? `${kind === 'ping' ? 'Ping' : 'Voicemail'} queued on this device — ${outcome.label}.`
             : `${kind === 'ping' ? 'Ping' : 'Voicemail'} ${outcome.label.toLowerCase()} to ${recipient.displayName}.`,
-          tone: outcome.queued ? 'info' : 'info',
+          tone: 'info',
         });
         unsent.reload();
         pings.reload();
@@ -140,6 +141,17 @@ export default function PingsRoute(): React.ReactElement {
   const noticeText = recorder.notice ?? notice?.text ?? '';
   const noticeTone = recorder.notice ? 'warn' : (notice?.tone ?? 'info');
 
+  /**
+   * Starting a voicemail from the missed-call list changes the kind first, so
+   * the start is deferred one render: otherwise the recorder would still hold
+   * the previous (ping) duration bounds.
+   */
+  useEffect(() => {
+    if (!pendingStart) return;
+    setPendingStart(false);
+    void recorder.start();
+  }, [pendingStart]);
+
   const startMissedVoicemail = (contact: Contact): void => {
     setKind('voicemail');
     setRecipientId(contact.userId);
@@ -148,7 +160,8 @@ export default function PingsRoute(): React.ReactElement {
       text: `Recording a voicemail for the missed call from ${contact.displayName}.`,
       tone: 'info',
     });
-    void recorder.start();
+    // Deferred by one render so the recorder picks up voicemail duration bounds.
+    setPendingStart(true);
   };
 
   if (contacts.loading || calls.loading) {

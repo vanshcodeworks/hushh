@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Icon
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
@@ -159,24 +160,28 @@ class RecordingService : Service() {
   }
 
   /**
-   * Stop and release the microphone. [keepFile] `false` deletes the output file: that is the
-   * cancel path, where a half-recorded Drop must not survive on disk.
+   * Stop and release the microphone and clear the notification. [keepFile] `false` deletes
+   * the output file: that is the cancel path, where a half-recorded Drop must not survive on
+   * disk. Safe to call when nothing is recording — a Stop action still has to clear the
+   * notification a failed start already posted.
    */
   private fun stopRecording(keepFile: Boolean) {
     releaseWakeLock()
-    val instance = recorder ?: return
-    recorder = null
+    val instance = recorder
     val path = outputPath
+    recorder = null
     outputPath = null
 
-    try {
-      instance.stop()
-    } catch (error: RuntimeException) {
-      // stop() throws when no data was recorded; the file is unusable either way.
-      Log.w(TAG, "MediaRecorder stop failed", error)
+    if (instance != null) {
+      try {
+        instance.stop()
+      } catch (error: RuntimeException) {
+        // stop() throws when no data was recorded; the file is unusable either way.
+        Log.w(TAG, "MediaRecorder stop failed", error)
+      }
+      instance.reset()
+      instance.release()
     }
-    instance.reset()
-    instance.release()
 
     if (!keepFile && path != null) {
       try {
@@ -240,6 +245,10 @@ class RecordingService : Service() {
   }
 
   private fun buildNotification(title: String, text: String, stopAction: Boolean): Notification {
+    // Action icon comes from the app icon (no drawable resource exists in this module); an
+    // explicit Icon avoids the `null`-icon platform-type trap on Notification.Action.
+    val actionIcon = Icon.createWithResource(packageName, applicationInfo.icon)
+
     val launch = packageManager.getLaunchIntentForPackage(packageName)
     val contentIntent = launch?.let {
       PendingIntent.getActivity(
@@ -278,7 +287,7 @@ class RecordingService : Service() {
         stopIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
-      builder.addAction(Notification.Action.Builder(null, STOP_LABEL, stopPending).build())
+      builder.addAction(Notification.Action.Builder(actionIcon, STOP_LABEL, stopPending).build())
     }
     return builder.build()
   }

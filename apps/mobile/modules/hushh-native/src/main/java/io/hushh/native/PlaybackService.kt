@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Icon
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.session.MediaSession
@@ -236,7 +237,12 @@ class PlaybackService : Service() {
        * Nothing currently routes those events here (see the class KDoc).
        */
       override fun onMediaButtonEvent(mediaButtonEvent: Intent?): Boolean {
-        val key = mediaButtonEvent?.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+        val key = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          mediaButtonEvent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+        } else {
+          @Suppress("DEPRECATION")
+          mediaButtonEvent?.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+        }
         if (key == null || key.action != KeyEvent.ACTION_DOWN) {
           return super.onMediaButtonEvent(mediaButtonEvent)
         }
@@ -298,6 +304,10 @@ class PlaybackService : Service() {
   }
 
   private fun buildNotification(title: String, text: String, showPlay: Boolean): Notification {
+    // Action icons come from the app icon (no drawable resource exists in this module);
+    // an explicit Icon avoids the `null`-icon platform-type trap on Notification.Action.
+    val actionIcon = Icon.createWithResource(packageName, applicationInfo.icon)
+
     val launch = packageManager.getLaunchIntentForPackage(packageName)
     val contentIntent = launch?.let {
       PendingIntent.getActivity(
@@ -337,7 +347,7 @@ class PlaybackService : Service() {
       actionIntent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    builder.addAction(Notification.Action.Builder(null, label, actionPending).build())
+    builder.addAction(Notification.Action.Builder(actionIcon, label, actionPending).build())
 
     val stopIntent = Intent(this, PlaybackService::class.java).setAction(ACTION_STOP)
     val stopPending = PendingIntent.getService(
@@ -346,7 +356,7 @@ class PlaybackService : Service() {
       stopIntent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
-    builder.addAction(Notification.Action.Builder(null, "Stop", stopPending).build())
+    builder.addAction(Notification.Action.Builder(actionIcon, "Stop", stopPending).build())
 
     // MediaStyle with the live session token: this is what makes the notification
     // MediaSession-compatible rather than three unrelated buttons.

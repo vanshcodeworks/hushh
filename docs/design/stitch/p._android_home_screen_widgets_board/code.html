@@ -1,0 +1,488 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HUSHH — Android Home-Screen Widgets Board</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#147247',
+        'on-success': '#FFFFFF',
+        'error': '#B82534',
+        'on-error': '#FFFFFF',
+        'lime-pulse': '#C8F477',
+        'iris-glow': '#7769D8',
+        'light-background': '#F6F3EC',
+        'light-on-background': '#16181D',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#16181D',
+        'light-surface-elevated': '#ECE7DC',
+        'light-on-surface-elevated': '#16181D',
+        'light-on-surface-variant': '#555B66',
+        'light-outline': '#727682',
+        'light-outline-variant': '#DDD7CA',
+        'light-primary': '#2845D6',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary': '#5B4AE0',
+        'light-on-secondary': '#FFFFFF',
+        'dark-background': '#0E1015',
+        'dark-on-background': '#F5F5F0',
+        'dark-surface': '#171A21',
+        'dark-on-surface': '#F5F5F0',
+        'dark-surface-elevated': '#20242D',
+        'dark-on-surface-elevated': '#F5F5F0',
+        'dark-on-surface-variant': '#9A9EAA',
+        'dark-outline': '#696E7A',
+        'dark-outline-variant': '#2A2F3A',
+        'dark-primary': '#C8F477',
+        'dark-on-primary': '#131F00',
+        'dark-secondary': '#A99BFF',
+        'dark-on-secondary': '#13102E',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'state-transition': '180ms',
+        'sheet-enter': '260ms',
+        'call-pulse': '1400ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'state-transition': '0ms',
+        'sheet-enter': '0ms',
+        'call-pulse': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'state-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'call-pulse': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Outfit:wght@600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .apple-press {
+      transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .apple-press.is-pressed { transform: scale(0.97); }
+    .apple-widget-glass-dark {
+      background: rgba(22, 24, 29, 0.74);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+    }
+    .apple-widget-glass-light {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .apple-widget-glass-dark { background: #16181D; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .apple-widget-glass-light { background: #FFFFFF; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .apple-press { transition: opacity 150ms ease; }
+      .apple-press.is-pressed { transform: none; }
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body p-3xl">
+
+  <!-- Board Header -->
+  <header class="max-w-[1200px] mx-auto mb-3xl flex flex-col gap-sm">
+    <div class="flex items-center justify-between">
+      <h1 class="font-headline text-display-lg tracking-tight text-light-on-background dark:text-dark-on-background" data-design-text-token="display-lg">HUSHH Android Widgets</h1>
+      <span class="px-lg py-xs rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-primary dark:text-dark-primary" data-design-text-token="mono-sm">Jetpack Glance · RemoteViews</span>
+    </div>
+    <p class="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose" data-design-text-token="body-lg">
+      Dark &amp; Light Android launcher placements plus all 6 isolated widget specs. Playback routes via PendingIntent to MediaSessionService; recording launches a lightweight foreground capture tile.
+    </p>
+  </header>
+
+  <!-- SECTION 1: Dark & Light Android Launcher Mockups -->
+  <section class="max-w-[1200px] mx-auto mb-3xl grid grid-cols-1 lg:grid-cols-2 gap-3xl items-start">
+
+    <!-- DARK ANDROID LAUNCHER -->
+    <div class="flex flex-col items-center gap-md">
+      <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">Dark Android Home Screen</span>
+      <div class="relative w-[370px] rounded-[36px] overflow-hidden border-4 border-dark-outline-variant bg-dark-background p-xl flex flex-col justify-between gap-lg" style="background-image: url(&#39;https://lh3.googleusercontent.com/aida/ALJJyrDTRG5FCc8XDQmOkoCMoeYAgXp5XmJM2cq__uIaffrdmDQoaOCrRn_uBR-BQMwEuH_igtRcTpxEJTET3MR8SOtWxUwwi8iHIviK5p7Eqda8b2T9_j9CFpTVAFhkwUHPassLLqR-EY0c4EnAqDezL7mEu1OKIJ_aOBw4KSrGCgRGMmZj2pgEDRJpw0XlKhl4WK5aoCnTPOOYhilBu6rzfLpDe84mClN3aG_bfWmNKAfxizlroPQ8fa1ptQ&#39;); background-size: cover; background-position: center;">
+        <!-- Android Status Bar -->
+        <div class="flex items-center justify-between text-dark-on-surface">
+          <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">21:40</span>
+          <div class="flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">signal_cellular_alt</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">wifi</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">battery_full</span>
+          </div>
+        </div>
+
+        <!-- WIDGET 2: VOICE INBOX (Expanded 4x2 - Signature 18s Drop) -->
+        <div class="apple-widget-glass-dark rounded-2xl border border-dark-outline-variant p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBd9bKxnQ4l-i1ssG2kwrHeNpTOy4_8r_S2XP3wmfWwhx2CRucCmW4D64XsDu-ika_bMAMtPLGDJWGGecHy3RFq4t08vv1WBd2G12J8iy4ScZb1oZM7JylJTxSJ_PotCRXZv_3Uor4idXoqyouluHA5Fs4hSihf1Wk0AKZWnnFW-XHwZEgNiWa3UimBYYZ1gB2ZASUI5lHOYFXsMIm-Y8sgHhEn72kZLBVZgJ50Lbm3ktczycON" alt="Maya Lin" class="w-9 h-9 rounded-full object-cover ring-2 ring-dark-primary">
+              <div>
+                <p class="font-body text-title-md text-dark-on-surface" data-design-text-token="title-md">Maya Lin</p>
+                <p class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">New Drop · 2m ago</p>
+              </div>
+            </div>
+            <span class="font-mono text-mono-md text-dark-on-surface tabular-nums" data-design-text-token="mono-md">0:18</span>
+          </div>
+          <div class="flex items-center gap-md bg-dark-surface-elevated/80 rounded-xl p-sm">
+            <button type="button" aria-label="Play 18 second Drop from Maya" class="apple-press w-10 h-10 rounded-full bg-dark-primary text-dark-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+            </button>
+            <div class="flex-1 flex items-center gap-1 h-6" aria-hidden="true">
+              <span class="w-1 h-2 rounded-full bg-dark-primary"></span>
+              <span class="w-1 h-5 rounded-full bg-dark-primary"></span>
+              <span class="w-1 h-6 rounded-full bg-dark-primary"></span>
+              <span class="w-1 h-3 rounded-full bg-dark-outline"></span>
+              <span class="w-1 h-5 rounded-full bg-dark-outline"></span>
+              <span class="w-1 h-4 rounded-full bg-dark-outline"></span>
+              <span class="w-1 h-2 rounded-full bg-dark-outline"></span>
+            </div>
+            <a href="../screens/home/Home.html" aria-label="Reply to Maya" class="apple-press px-md py-xs rounded-full bg-dark-surface text-dark-on-surface font-body text-label-sm">
+              <span data-design-text-token="label-sm">Reply</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- WIDGET 1 + WIDGET 3 Row -->
+        <div class="grid grid-cols-2 gap-md">
+          <!-- WIDGET 1: QUICK VOICE (2x2) -->
+          <div class="apple-widget-glass-dark rounded-2xl border border-dark-outline-variant p-md flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY9qB5NxpnG5sfKsMVd4fj3PdfXRJQziXic23KVb8GswUsF8ezlhRmjBJgh_4iGS5rSLz1SvCqPZpzctfeE6HDKmGxrDrLxPifruVEMNJaURnxQBeMb-ngPwglU__77OO4TmHqCcYpmvCTlXJtwbWXDbaCx0Owrpt8TbzG534f22m7JiF2zCfTnx88qBazoWnuVzAf7NMnTp139aguPHurbWmTG4Ft7_wYZyhFo14LCsYtNix1" alt="Kofi" class="w-8 h-8 rounded-full object-cover">
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">Quick</span>
+            </div>
+            <button type="button" aria-label="Record Quick Voice to Kofi" class="apple-press w-12 h-12 rounded-full bg-dark-primary text-dark-on-primary flex items-center justify-center self-center">
+              <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+            </button>
+            <p class="font-body text-label-sm text-dark-on-surface text-center" data-design-text-token="label-sm">Drop to Kofi</p>
+          </div>
+
+          <!-- WIDGET 3: FAVOURITE CONTACTS (2x2) -->
+          <div class="apple-widget-glass-dark rounded-2xl border border-dark-outline-variant p-md flex flex-col justify-between gap-sm">
+            <span class="font-body text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Circle</span>
+            <div class="grid grid-cols-2 gap-sm">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBd9bKxnQ4l-i1ssG2kwrHeNpTOy4_8r_S2XP3wmfWwhx2CRucCmW4D64XsDu-ika_bMAMtPLGDJWGGecHy3RFq4t08vv1WBd2G12J8iy4ScZb1oZM7JylJTxSJ_PotCRXZv_3Uor4idXoqyouluHA5Fs4hSihf1Wk0AKZWnnFW-XHwZEgNiWa3UimBYYZ1gB2ZASUI5lHOYFXsMIm-Y8sgHhEn72kZLBVZgJ50Lbm3ktczycON" alt="Maya" class="apple-press w-10 h-10 rounded-full object-cover ring-1 ring-dark-primary mx-auto">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsraF-qfqoOmWxiwKZv-n1y_bjp3qXdkArkQpBWo0m_rjEcRYC1HqvFijRSKgtbejlXEKJYThxZMDXkwJs6VYwQZmKKYTGGJTyp1L-iLjZJvRF9ln4mBlImU8NKrTukS8DWwQmHp4ek_E4_GSk5MqW-uiJD1rQUA4VkwS_5aowVEOypdTtfdaG5DwA9mfuFlGnSVTuNmYw20-0uz7A2KT_inqokpSSIVWARKRImejQXK_AUH7X" alt="Zara" class="apple-press w-10 h-10 rounded-full object-cover ring-1 ring-dark-secondary mx-auto">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrB7Zz2W0g7nUG6P9wsWksZ4DuEfzSj64h-g7XHwrlZvMf5L3YhvUWBXgDUXzKw3MPZND1ZLsUiug5fxYIgNg9RGEDEPZHSxrG7S56cJKbinP1gGjHSeq8dkd-CRY469d0mya1lrrWtCjPDVZ4NVkXGZYc-NyHOqi41rIZXoQ4XrWab92TvkKKAolIo_e29eYW8F9QC02CA-DfzF-oOb14nrg9V3DLFEDJqFSKNPvRuXDAycoVZxmA" alt="Soren" class="apple-press w-10 h-10 rounded-full object-cover mx-auto">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY9qB5NxpnG5sfKsMVd4fj3PdfXRJQziXic23KVb8GswUsF8ezlhRmjBJgh_4iGS5rSLz1SvCqPZpzctfeE6HDKmGxrDrLxPifruVEMNJaURnxQBeMb-ngPwglU__77OO4TmHqCcYpmvCTlXJtwbWXDbaCx0Owrpt8TbzG534f22m7JiF2zCfTnx88qBazoWnuVzAf7NMnTp139aguPHurbWmTG4Ft7_wYZyhFo14LCsYtNix1" alt="Kofi" class="apple-press w-10 h-10 rounded-full object-cover mx-auto">
+            </div>
+          </div>
+        </div>
+
+        <!-- Android App Dock with Custom HUSHH Icon -->
+        <div class="grid grid-cols-4 gap-md pt-md items-center">
+          <a href="../screens/home/Home.html" class="apple-press flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-dark-surface border border-dark-outline-variant flex items-center justify-center">
+              <svg width="24" height="24" viewBox="0 0 44 44" fill="none" aria-label="HUSHH App Icon">
+                <path d="M12 10V34" stroke="#6F86FF" stroke-width="4" stroke-linecap="round"></path>
+                <path d="M12 22C12 18.6863 14.6863 16 18 16C21.3137 16 24 18.6863 24 22V34" stroke="#F4F5F7" stroke-width="4" stroke-linecap="round"></path>
+                <path d="M31 18V26" stroke="#6F86FF" stroke-width="4" stroke-linecap="round"></path>
+              </svg>
+            </div>
+            <span class="font-body text-label-sm text-dark-on-surface" data-design-text-token="label-sm">hushh</span>
+          </a>
+          <div class="flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-dark-surface-elevated/90 flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+            </div>
+            <span class="font-body text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Camera</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-dark-surface-elevated/90 flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">music_note</span>
+            </div>
+            <span class="font-body text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Music</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-dark-surface-elevated/90 flex items-center justify-center text-dark-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+            </div>
+            <span class="font-body text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Browser</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIGHT ANDROID LAUNCHER -->
+    <div class="flex flex-col items-center gap-md">
+      <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">Light Android Home Screen</span>
+      <div class="relative w-[370px] rounded-[36px] overflow-hidden border-4 border-light-outline-variant bg-light-background p-xl flex flex-col justify-between gap-lg" style="background-image: url(&#39;https://lh3.googleusercontent.com/aida/ALJJyrCE8_RcqcIDYaFdFxGyrw-4MTXP89hr0R0wYN85NBgpLxr1pFm6qzOC6Qbpq1Oj-c9QfjMUlQbdltbMMUvKagKt3X0c2uhMBXrgVfFIgML9mOv8QwaWQxJp5dPTCPGRz0t6vLdZJUu6Jx4-U4KIp6HPoVXjXSp34Hy15kKW6VrzIEafvSZwIXC_MBQy0ZxGzCcMddD8myCuzXfzaxmIgdYsLDM6RIrJkqIs3hTXpDK18YbJo-325bBkq4Y&#39;); background-size: cover; background-position: center;">
+        <!-- Android Status Bar -->
+        <div class="flex items-center justify-between text-light-on-surface">
+          <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">09:15</span>
+          <div class="flex items-center gap-xs">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">signal_cellular_alt</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">wifi</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">battery_full</span>
+          </div>
+        </div>
+
+        <!-- WIDGET 2 (Compact 4x1) -->
+        <div class="apple-widget-glass-light rounded-2xl border border-light-outline-variant p-md flex items-center justify-between gap-md">
+          <div class="flex items-center gap-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBd9bKxnQ4l-i1ssG2kwrHeNpTOy4_8r_S2XP3wmfWwhx2CRucCmW4D64XsDu-ika_bMAMtPLGDJWGGecHy3RFq4t08vv1WBd2G12J8iy4ScZb1oZM7JylJTxSJ_PotCRXZv_3Uor4idXoqyouluHA5Fs4hSihf1Wk0AKZWnnFW-XHwZEgNiWa3UimBYYZ1gB2ZASUI5lHOYFXsMIm-Y8sgHhEn72kZLBVZgJ50Lbm3ktczycON" alt="Maya Lin" class="w-10 h-10 rounded-full object-cover ring-2 ring-light-primary">
+            <div>
+              <p class="font-body text-title-md text-light-on-surface" data-design-text-token="title-md">Maya Lin</p>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">New Drop · 0:18</p>
+            </div>
+          </div>
+          <button type="button" aria-label="Play Drop" class="apple-press w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+          </button>
+        </div>
+
+        <!-- WIDGET 5 + WIDGET 4 Row -->
+        <div class="grid grid-cols-2 gap-md">
+          <!-- WIDGET 5: CAPSULE COUNTDOWN (2x2) -->
+          <div class="apple-widget-glass-light apple-press rounded-2xl border border-light-outline-variant p-md flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between">
+              <span class="font-body text-label-sm text-light-secondary" data-design-text-token="label-sm">Capsule</span>
+              <span class="material-symbols-outlined text-light-secondary text-[18px]" aria-hidden="true">schedule_send</span>
+            </div>
+            <div>
+              <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md">6d 11h</p>
+              <p class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">To Soren · Dec 14</p>
+            </div>
+          </div>
+
+          <!-- WIDGET 4: WALKIE WIDGET (2x2) -->
+          <div class="apple-widget-glass-light rounded-2xl border border-light-outline-variant p-md flex flex-col justify-between gap-sm">
+            <div class="flex items-center justify-between">
+              <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Walkie</span>
+              <span class="w-2 h-2 rounded-full bg-success" aria-label="Connected"></span>
+            </div>
+            <button type="button" aria-label="Push to talk to Zara" class="apple-press w-12 h-12 rounded-full bg-light-secondary text-light-on-secondary flex items-center justify-center self-center">
+              <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">podcasts</span>
+            </button>
+            <p class="font-body text-label-sm text-light-on-surface text-center" data-design-text-token="label-sm">Zara · Live</p>
+          </div>
+        </div>
+
+        <!-- WIDGET 6: VOICE ACTIVITY (4x1) -->
+        <a href="../screens/drops-inbox/DropsInbox.html" class="apple-widget-glass-light apple-press rounded-2xl border border-light-outline-variant p-md flex items-center justify-between">
+          <div class="flex items-center gap-sm">
+            <span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary font-mono text-mono-md flex items-center justify-center tabular-nums" data-design-text-token="mono-md">2</span>
+            <div>
+              <p class="font-body text-label-lg text-light-on-surface" data-design-text-token="label-lg">2 unread Drops</p>
+              <p class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">1 missed call from Kofi</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-light-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+        </a>
+
+        <!-- Android App Dock -->
+        <div class="grid grid-cols-4 gap-md pt-md items-center">
+          <a href="../screens/home/Home.html" class="apple-press flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-light-surface border border-light-outline-variant flex items-center justify-center">
+              <svg width="24" height="24" viewBox="0 0 44 44" fill="none" aria-label="HUSHH App Icon">
+                <path d="M12 10V34" stroke="#2845D6" stroke-width="4" stroke-linecap="round"></path>
+                <path d="M12 22C12 18.6863 14.6863 16 18 16C21.3137 16 24 18.6863 24 22V34" stroke="#16181D" stroke-width="4" stroke-linecap="round"></path>
+                <path d="M31 18V26" stroke="#2845D6" stroke-width="4" stroke-linecap="round"></path>
+              </svg>
+            </div>
+            <span class="font-body text-label-sm text-light-on-surface" data-design-text-token="label-sm">hushh</span>
+          </a>
+          <div class="flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-light-surface-elevated/90 flex items-center justify-center text-light-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">photo_camera</span>
+            </div>
+            <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Camera</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-light-surface-elevated/90 flex items-center justify-center text-light-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">music_note</span>
+            </div>
+            <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Music</span>
+          </div>
+          <div class="flex flex-col items-center gap-xs">
+            <div class="w-12 h-12 rounded-2xl bg-light-surface-elevated/90 flex items-center justify-center text-light-on-surface">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">explore</span>
+            </div>
+            <span class="font-body text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Browser</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- SECTION 2: All 6 Isolated Widgets for Developer Inspection -->
+  <section class="max-w-[1200px] mx-auto flex flex-col gap-xl">
+    <h2 class="font-headline text-headline-lg tracking-tight text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-lg">Isolated Widget Specifications</h2>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-xl">
+      <!-- 1. Quick Voice -->
+      <article class="apple-press rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h3 class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">1. Quick Voice (4x1)</h3>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">PendingIntent</span>
+        </div>
+        <div class="rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated p-md flex items-center justify-between gap-md">
+          <div class="flex items-center gap-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY9qB5NxpnG5sfKsMVd4fj3PdfXRJQziXic23KVb8GswUsF8ezlhRmjBJgh_4iGS5rSLz1SvCqPZpzctfeE6HDKmGxrDrLxPifruVEMNJaURnxQBeMb-ngPwglU__77OO4TmHqCcYpmvCTlXJtwbWXDbaCx0Owrpt8TbzG534f22m7JiF2zCfTnx88qBazoWnuVzAf7NMnTp139aguPHurbWmTG4Ft7_wYZyhFo14LCsYtNix1" alt="Kofi" class="w-10 h-10 rounded-full object-cover">
+            <div>
+              <p class="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Kofi Mensah</p>
+              <p class="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Tap mic to Drop</p>
+            </div>
+          </div>
+          <span class="w-11 h-11 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+          </span>
+        </div>
+      </article>
+
+      <!-- 2. Voice Inbox -->
+      <article class="apple-press rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h3 class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">2. Voice Inbox (4x2)</h3>
+          <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary" data-design-text-token="mono-sm">Signature</span>
+        </div>
+        <div class="rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated p-md flex items-center justify-between gap-md">
+          <span class="w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+          </span>
+          <div class="flex-1">
+            <p class="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Maya · New Drop</p>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">0:18 · MediaSession</p>
+          </div>
+          <span class="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary" aria-hidden="true"></span>
+        </div>
+      </article>
+
+      <!-- 3. Favourite Contacts -->
+      <article class="apple-press rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h3 class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">3. Favourite Contacts (4x1)</h3>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">1-tap Call</span>
+        </div>
+        <div class="rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated p-md grid grid-cols-4 gap-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBd9bKxnQ4l-i1ssG2kwrHeNpTOy4_8r_S2XP3wmfWwhx2CRucCmW4D64XsDu-ika_bMAMtPLGDJWGGecHy3RFq4t08vv1WBd2G12J8iy4ScZb1oZM7JylJTxSJ_PotCRXZv_3Uor4idXoqyouluHA5Fs4hSihf1Wk0AKZWnnFW-XHwZEgNiWa3UimBYYZ1gB2ZASUI5lHOYFXsMIm-Y8sgHhEn72kZLBVZgJ50Lbm3ktczycON" alt="Maya" class="w-10 h-10 rounded-full object-cover mx-auto ring-2 ring-light-primary dark:ring-dark-primary">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY9qB5NxpnG5sfKsMVd4fj3PdfXRJQziXic23KVb8GswUsF8ezlhRmjBJgh_4iGS5rSLz1SvCqPZpzctfeE6HDKmGxrDrLxPifruVEMNJaURnxQBeMb-ngPwglU__77OO4TmHqCcYpmvCTlXJtwbWXDbaCx0Owrpt8TbzG534f22m7JiF2zCfTnx88qBazoWnuVzAf7NMnTp139aguPHurbWmTG4Ft7_wYZyhFo14LCsYtNix1" alt="Kofi" class="w-10 h-10 rounded-full object-cover mx-auto">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsraF-qfqoOmWxiwKZv-n1y_bjp3qXdkArkQpBWo0m_rjEcRYC1HqvFijRSKgtbejlXEKJYThxZMDXkwJs6VYwQZmKKYTGGJTyp1L-iLjZJvRF9ln4mBlImU8NKrTukS8DWwQmHp4ek_E4_GSk5MqW-uiJD1rQUA4VkwS_5aowVEOypdTtfdaG5DwA9mfuFlGnSVTuNmYw20-0uz7A2KT_inqokpSSIVWARKRImejQXK_AUH7X" alt="Zara" class="w-10 h-10 rounded-full object-cover mx-auto">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrB7Zz2W0g7nUG6P9wsWksZ4DuEfzSj64h-g7XHwrlZvMf5L3YhvUWBXgDUXzKw3MPZND1ZLsUiug5fxYIgNg9RGEDEPZHSxrG7S56cJKbinP1gGjHSeq8dkd-CRY469d0mya1lrrWtCjPDVZ4NVkXGZYc-NyHOqi41rIZXoQ4XrWab92TvkKKAolIo_e29eYW8F9QC02CA-DfzF-oOb14nrg9V3DLFEDJqFSKNPvRuXDAycoVZxmA" alt="Soren" class="w-10 h-10 rounded-full object-cover mx-auto">
+        </div>
+      </article>
+
+      <!-- 4. Walkie Widget -->
+      <article class="apple-press rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h3 class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">4. Walkie Widget (2x2)</h3>
+          <span class="font-mono text-mono-sm text-success" data-design-text-token="mono-sm">Foreground</span>
+        </div>
+        <div class="rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated p-md flex items-center justify-between">
+          <div>
+            <p class="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">Zara Al-Mansoor</p>
+            <p class="font-mono text-mono-sm text-success" data-design-text-token="mono-sm">Connected</p>
+          </div>
+          <span class="w-11 h-11 rounded-full bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">podcasts</span>
+          </span>
+        </div>
+      </article>
+
+      <!-- 5. Capsule Countdown -->
+      <article class="apple-press rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h3 class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">5. Capsule Countdown (2x2)</h3>
+          <span class="font-mono text-mono-sm text-light-secondary dark:text-dark-secondary" data-design-text-token="mono-sm">WorkManager</span>
+        </div>
+        <div class="rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated p-md flex items-center justify-between">
+          <div>
+            <p class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-md">6d 11h</p>
+            <p class="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">For Soren · Dec 14</p>
+          </div>
+          <span class="material-symbols-outlined text-light-secondary dark:text-dark-secondary text-[24px]" aria-hidden="true">schedule_send</span>
+        </div>
+      </article>
+
+      <!-- 6. Voice Activity -->
+      <article class="apple-press rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-xl flex flex-col gap-md">
+        <div class="flex items-center justify-between">
+          <h3 class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">6. Voice Activity (4x1)</h3>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">Summary</span>
+        </div>
+        <div class="rounded-xl bg-light-surface-elevated dark:bg-dark-surface-elevated p-md flex items-center justify-between">
+          <div class="flex items-center gap-sm">
+            <span class="w-9 h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-mono text-mono-md flex items-center justify-center tabular-nums" data-design-text-token="mono-md">2</span>
+            <div>
+              <p class="font-body text-label-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-lg">2 unread Drops</p>
+              <p class="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">1 missed call · Kofi</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant text-[20px]" aria-hidden="true">chevron_right</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <script>
+    document.querySelectorAll('.apple-press').forEach((el) => {
+      el.addEventListener('pointerdown', () => {
+        el.classList.add('is-pressed');
+        if (navigator.vibrate) navigator.vibrate(8);
+      });
+      const release = () => el.classList.remove('is-pressed');
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointercancel', release);
+      el.addEventListener('pointerleave', release);
+    });
+  </script>
+
+
+</body></html>

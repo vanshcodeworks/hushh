@@ -114,6 +114,18 @@ export function useDropPlayback(
   const phaseRef = useRef<DropPlaybackPhase>('idle');
   const runRef = useRef(0);
 
+  /** Latest message without re-keying every effect on a new object identity. */
+  const messageRef = useRef(message);
+  messageRef.current = message;
+  const messageId = message?.id ?? null;
+
+  phaseRef.current = phase;
+
+  const setPhaseSafely = useCallback((next: DropPlaybackPhase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
+
   /**
    * In-app audio focus: while this Drop plays, a second one tapping play asks
    * this one to pause instead of overlapping voices.
@@ -129,18 +141,6 @@ export function useDropPlayback(
     };
   }
   const focus = focusRef.current;
-
-  /** Latest message without re-keying every effect on a new object identity. */
-  const messageRef = useRef(message);
-  messageRef.current = message;
-  const messageId = message?.id ?? null;
-
-  phaseRef.current = phase;
-
-  const setPhaseSafely = useCallback((next: DropPlaybackPhase) => {
-    phaseRef.current = next;
-    setPhase(next);
-  }, []);
 
   /**
    * Stop the player, drop every reference and delete the plaintext file.
@@ -199,7 +199,11 @@ export function useDropPlayback(
         return;
       }
 
-      if (status.didJustFinish && !finishedRef.current) {
+      // A Drop is "played" when the player says it finished, or when the position
+      // has reached the end and nothing is playing any more. Both are guarded so
+      // the file is deleted and (for play-once) the Drop is consumed exactly once.
+      const reachedEnd = status.duration > 0 && status.currentTime >= status.duration - 0.05;
+      if ((status.didJustFinish || reachedEnd) && !finishedRef.current) {
         finishedRef.current = true;
         const current = messageRef.current;
         if (!current) return;
@@ -207,18 +211,20 @@ export function useDropPlayback(
         void (async () => {
           await release();
           setPositionMs(0);
-          if (playOnce) {
-            await consume(current.id);
-            setPhaseSafely('consumed');
-          } else {
-            setPhaseSafely('idle');
-          }
+          // The receipt goes first: a play-once Drop is deleted right after and
+          // the server would reject the receipt for a deleted Drop.
           if (sendPlayedReceipt) {
             try {
               await sendReceipt(current.id, { type: 'played', at: new Date().toISOString() });
             } catch {
               // A failed receipt must not break playback or the local state.
             }
+          }
+          if (playOnce) {
+            await consume(current.id);
+            setPhaseSafely('consumed');
+          } else {
+            setPhaseSafely('idle');
           }
         })();
         return;
@@ -293,7 +299,9 @@ export function useDropPlayback(
 
   const toggle = useCallback(() => {
     const current = phaseRef.current;
-    if (current === 'expired' || current === 'unavailable' || current === 'consumed') return;
+    // Nothing to toggle while a session is starting, or once the Drop cannot be
+    // played at all on this device.
+    if (current === 'loading' || current === 'expired' || current === 'unavailable' || current === 'consumed') return;
     if (current === 'playing') {
       playerRef.current?.pause();
       setPhaseSafely('paused');

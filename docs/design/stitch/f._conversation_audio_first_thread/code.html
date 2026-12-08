@@ -1,0 +1,223 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HUSHH — Conversation</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#147247',
+        'on-success': '#FFFFFF',
+        'error': '#B82534',
+        'on-error': '#FFFFFF',
+        'lime-pulse': '#C8F477',
+        'iris-glow': '#7769D8',
+        'light-background': '#F6F3EC',
+        'light-on-background': '#16181D',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#16181D',
+        'light-surface-elevated': '#ECE7DC',
+        'light-on-surface-elevated': '#16181D',
+        'light-on-surface-variant': '#555B66',
+        'light-outline': '#727682',
+        'light-outline-variant': '#DDD7CA',
+        'light-primary': '#2845D6',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary': '#5B4AE0',
+        'light-on-secondary': '#FFFFFF',
+        'dark-background': '#0E1015',
+        'dark-on-background': '#F5F5F0',
+        'dark-surface': '#171A21',
+        'dark-on-surface': '#F5F5F0',
+        'dark-surface-elevated': '#20242D',
+        'dark-on-surface-elevated': '#F5F5F0',
+        'dark-on-surface-variant': '#9A9EAA',
+        'dark-outline': '#696E7A',
+        'dark-outline-variant': '#2A2F3A',
+        'dark-primary': '#C8F477',
+        'dark-on-primary': '#131F00',
+        'dark-secondary': '#A99BFF',
+        'dark-on-secondary': '#13102E',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'state-transition': '180ms',
+        'sheet-enter': '260ms',
+        'call-pulse': '1400ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'state-transition': '0ms',
+        'sheet-enter': '0ms',
+        'call-pulse': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'state-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'call-pulse': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Outfit:wght@600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .apple-press {
+      transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .apple-press.is-pressed { transform: scale(0.97); }
+    .apple-nav-glass {
+      background: rgba(255, 255, 255, 0.76);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .apple-nav-glass { background: #FFFFFF; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .apple-press { transition: opacity 150ms ease; }
+      .apple-press.is-pressed { transform: none; }
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <main class="px-page-margin pt-xl flex flex-col gap-xl">
+      <!-- Contextual Conversation Header -->
+      <header class="flex items-center justify-between pt-sm">
+        <div class="flex items-center gap-md">
+          <a href="../drops-inbox/DropsInbox.html" aria-label="Back" class="apple-press w-10 h-10 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </a>
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBd9bKxnQ4l-i1ssG2kwrHeNpTOy4_8r_S2XP3wmfWwhx2CRucCmW4D64XsDu-ika_bMAMtPLGDJWGGecHy3RFq4t08vv1WBd2G12J8iy4ScZb1oZM7JylJTxSJ_PotCRXZv_3Uor4idXoqyouluHA5Fs4hSihf1Wk0AKZWnnFW-XHwZEgNiWa3UimBYYZ1gB2ZASUI5lHOYFXsMIm-Y8sgHhEn72kZLBVZgJ50Lbm3ktczycON" alt="Maya Lin" class="w-10 h-10 rounded-full object-cover ring-2 ring-light-primary dark:ring-dark-primary">
+          <div>
+            <h1 class="font-body text-title-md tracking-tight text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Maya Lin</h1>
+            <p class="font-mono text-mono-sm text-success" data-design-text-token="mono-sm">Trust Checked · Online</p>
+          </div>
+        </div>
+        <a href="../active-call/ActiveCall.html" aria-label="Call Maya" class="apple-press w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">call</span>
+        </a>
+      </header>
+
+      <!-- Audio-First Voice Drop Timeline -->
+      <section class="flex flex-col gap-md">
+        <!-- Incoming Drop -->
+        <article class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-lg flex flex-col gap-sm max-w-[88%]">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary" data-design-text-token="mono-sm">Maya · 21:14</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">0:18</span>
+          </div>
+          <div class="flex items-center gap-md bg-light-surface-elevated dark:bg-dark-surface-elevated rounded-lg p-sm">
+            <a href="../drop-playback/DropPlayback.html" aria-label="Play Drop" class="apple-press w-9 h-9 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+            </a>
+            <div class="flex-1 flex items-center gap-1 h-6" aria-hidden="true">
+              <span class="w-1 h-3 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+              <span class="w-1 h-5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+              <span class="w-1 h-6 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+              <span class="w-1 h-4 rounded-full bg-light-outline dark:bg-dark-outline"></span>
+              <span class="w-1 h-5 rounded-full bg-light-outline dark:bg-dark-outline"></span>
+              <span class="w-1 h-2 rounded-full bg-light-outline dark:bg-dark-outline"></span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Outgoing Reply Drop -->
+        <article class="rounded-xl bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary p-lg flex flex-col gap-sm max-w-[88%] self-end">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">You · 21:16</span>
+            <span class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">0:11</span>
+          </div>
+          <div class="flex items-center gap-md">
+            <button type="button" aria-label="Play reply" class="apple-press w-9 h-9 rounded-full bg-light-surface text-light-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+            </button>
+            <div class="flex-1 flex items-center gap-1 h-6" aria-hidden="true">
+              <span class="w-1 h-4 rounded-full bg-light-on-primary/80"></span>
+              <span class="w-1 h-6 rounded-full bg-light-on-primary/80"></span>
+              <span class="w-1 h-3 rounded-full bg-light-on-primary/80"></span>
+              <span class="w-1 h-5 rounded-full bg-light-on-primary/80"></span>
+              <span class="w-1 h-4 rounded-full bg-light-on-primary/80"></span>
+            </div>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Frosted Translucent Microphone-First Bottom Composer -->
+    <footer class="apple-nav-glass fixed bottom-0 left-0 right-0 max-w-[390px] mx-auto border-t border-light-outline-variant dark:border-dark-outline-variant px-page-margin py-md flex items-center gap-md z-30">
+      <input type="text" placeholder="Short note..." class="flex-1 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated border-0 px-lg py-sm text-body-md text-light-on-surface dark:text-dark-on-surface focus:ring-0">
+      <a href="../voice-recording/VoiceRecording.html" aria-label="Hold to record voice Drop" class="apple-press w-12 h-12 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+      </a>
+    </footer>
+  </div>
+
+  <script>
+    document.querySelectorAll('.apple-press').forEach((el) => {
+      el.addEventListener('pointerdown', () => {
+        el.classList.add('is-pressed');
+        if (navigator.vibrate) navigator.vibrate(8);
+      });
+      const release = () => el.classList.remove('is-pressed');
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointercancel', release);
+      el.addEventListener('pointerleave', release);
+    });
+  </script>
+
+
+</body></html>

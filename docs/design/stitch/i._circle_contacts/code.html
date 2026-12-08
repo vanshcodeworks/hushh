@@ -1,0 +1,286 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HUSHH — Circle</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#147247',
+        'on-success': '#FFFFFF',
+        'error': '#B82534',
+        'on-error': '#FFFFFF',
+        'lime-pulse': '#C8F477',
+        'iris-glow': '#7769D8',
+        'light-background': '#F6F3EC',
+        'light-on-background': '#16181D',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#16181D',
+        'light-surface-elevated': '#ECE7DC',
+        'light-on-surface-elevated': '#16181D',
+        'light-on-surface-variant': '#555B66',
+        'light-outline': '#727682',
+        'light-outline-variant': '#DDD7CA',
+        'light-primary': '#2845D6',
+        'light-on-primary': '#FFFFFF',
+        'light-secondary': '#5B4AE0',
+        'light-on-secondary': '#FFFFFF',
+        'dark-background': '#0E1015',
+        'dark-on-background': '#F5F5F0',
+        'dark-surface': '#171A21',
+        'dark-on-surface': '#F5F5F0',
+        'dark-surface-elevated': '#20242D',
+        'dark-on-surface-elevated': '#F5F5F0',
+        'dark-on-surface-variant': '#9A9EAA',
+        'dark-outline': '#696E7A',
+        'dark-outline-variant': '#2A2F3A',
+        'dark-primary': '#C8F477',
+        'dark-on-primary': '#131F00',
+        'dark-secondary': '#A99BFF',
+        'dark-on-secondary': '#13102E',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        '2xl': '24px',
+        '3xl': '32px',
+        'section': '28px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Outfit"', 'sans-serif'],
+        'headline': ['"Outfit"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.3px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'tap-feedback': '100ms',
+        'state-transition': '180ms',
+        'sheet-enter': '260ms',
+        'call-pulse': '1400ms',
+      },
+      transitionDelay: {
+        'tap-feedback': '0ms',
+        'state-transition': '0ms',
+        'sheet-enter': '0ms',
+        'call-pulse': '0ms',
+      },
+      transitionTimingFunction: {
+        'tap-feedback': 'cubic-bezier(0.2, 0, 0, 1)',
+        'state-transition': 'cubic-bezier(0.2, 0, 0, 1)',
+        'sheet-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'call-pulse': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Outfit:wght@600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .apple-press {
+      transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .apple-press.is-pressed { transform: scale(0.97); }
+    .apple-nav-glass {
+      background: rgba(255, 255, 255, 0.76);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .apple-nav-glass { background: #FFFFFF; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .apple-press { transition: opacity 150ms ease; }
+      .apple-press.is-pressed { transform: none; }
+    }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto flex flex-col justify-between pb-24" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <main class="px-page-margin pt-xl flex flex-col gap-xl">
+      <!-- Header -->
+      <header class="flex items-center justify-between pt-sm">
+        <h1 class="font-headline text-headline-lg tracking-tight text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-lg">Circle</h1>
+        <button type="button" aria-label="Show QR invite" class="apple-press inline-flex items-center gap-xs px-md py-sm rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant">
+          <span class="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">qr_code_2</span>
+          <span class="font-body text-label-sm" data-design-text-token="label-sm">Invite</span>
+        </button>
+      </header>
+
+      <!-- COMPONENT: input-field-icon -->
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="search" class="flex flex-col">
+        <span class="sr-only font-body text-label-sm" data-design-text-token="label-sm">Search Circle</span>
+        <div class="relative flex items-center">
+          <span class="material-symbols-outlined absolute left-lg text-light-on-surface-variant dark:text-dark-on-surface-variant text-[20px]" aria-hidden="true">search</span>
+          <input type="search" placeholder="Search Circle or @username..." class="w-full rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant pl-11 pr-lg py-md text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus:ring-0">
+        </div>
+      </label>
+
+      <!-- Favourites -->
+      <section class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-md">Favourites</h2>
+        <div class="flex flex-col gap-sm">
+          <!-- Maya Lin -->
+          <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-md flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBd9bKxnQ4l-i1ssG2kwrHeNpTOy4_8r_S2XP3wmfWwhx2CRucCmW4D64XsDu-ika_bMAMtPLGDJWGGecHy3RFq4t08vv1WBd2G12J8iy4ScZb1oZM7JylJTxSJ_PotCRXZv_3Uor4idXoqyouluHA5Fs4hSihf1Wk0AKZWnnFW-XHwZEgNiWa3UimBYYZ1gB2ZASUI5lHOYFXsMIm-Y8sgHhEn72kZLBVZgJ50Lbm3ktczycON" alt="Maya Lin" class="w-12 h-12 rounded-full object-cover ring-2 ring-light-primary dark:ring-dark-primary">
+              <div>
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Maya Lin</p>
+                  <span class="material-symbols-outlined text-success text-[16px]" aria-label="Trust Checked">verified_user</span>
+                </div>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">@maya.lin · Available</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-xs">
+              <a href="../active-call/ActiveCall.html" aria-label="Call Maya Lin" class="apple-press w-10 h-10 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-primary dark:text-dark-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call</span>
+              </a>
+              <a href="../home/Home.html" aria-label="Send Drop to Maya Lin" class="apple-press w-10 h-10 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Kofi Mensah -->
+          <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-md flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDY9qB5NxpnG5sfKsMVd4fj3PdfXRJQziXic23KVb8GswUsF8ezlhRmjBJgh_4iGS5rSLz1SvCqPZpzctfeE6HDKmGxrDrLxPifruVEMNJaURnxQBeMb-ngPwglU__77OO4TmHqCcYpmvCTlXJtwbWXDbaCx0Owrpt8TbzG534f22m7JiF2zCfTnx88qBazoWnuVzAf7NMnTp139aguPHurbWmTG4Ft7_wYZyhFo14LCsYtNix1" alt="Kofi Mensah" class="w-12 h-12 rounded-full object-cover ring-2 ring-success">
+              <div>
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Kofi Mensah</p>
+                  <span class="material-symbols-outlined text-success text-[16px]" aria-label="Trust Checked">verified_user</span>
+                </div>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">@kofi.m · In studio</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-xs">
+              <a href="../active-call/ActiveCall.html" aria-label="Call Kofi Mensah" class="apple-press w-10 h-10 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-primary dark:text-dark-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">call</span>
+              </a>
+              <a href="../home/Home.html" aria-label="Send Drop to Kofi Mensah" class="apple-press w-10 h-10 rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">mic</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- All Contacts -->
+      <section class="flex flex-col gap-md">
+        <h2 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background" data-design-text-token="headline-md">All Contacts</h2>
+        <div class="flex flex-col gap-sm">
+          <!-- Zara -->
+          <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-md flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsraF-qfqoOmWxiwKZv-n1y_bjp3qXdkArkQpBWo0m_rjEcRYC1HqvFijRSKgtbejlXEKJYThxZMDXkwJs6VYwQZmKKYTGGJTyp1L-iLjZJvRF9ln4mBlImU8NKrTukS8DWwQmHp4ek_E4_GSk5MqW-uiJD1rQUA4VkwS_5aowVEOypdTtfdaG5DwA9mfuFlGnSVTuNmYw20-0uz7A2KT_inqokpSSIVWARKRImejQXK_AUH7X" alt="Zara Al-Mansoor" class="w-11 h-11 rounded-full object-cover">
+              <div>
+                <p class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Zara Al-Mansoor</p>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">@zara.am · Walkie ready</p>
+              </div>
+            </div>
+            <a href="../walkie/Walkie.html" aria-label="Open Walkie with Zara" class="apple-press px-md py-xs rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-secondary dark:text-dark-secondary font-body text-label-sm">
+              <span data-design-text-token="label-sm">Walkie</span>
+            </a>
+          </div>
+
+          <!-- Soren -->
+          <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-md flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrB7Zz2W0g7nUG6P9wsWksZ4DuEfzSj64h-g7XHwrlZvMf5L3YhvUWBXgDUXzKw3MPZND1ZLsUiug5fxYIgNg9RGEDEPZHSxrG7S56cJKbinP1gGjHSeq8dkd-CRY469d0mya1lrrWtCjPDVZ4NVkXGZYc-NyHOqi41rIZXoQ4XrWab92TvkKKAolIo_e29eYW8F9QC02CA-DfzF-oOb14nrg9V3DLFEDJqFSKNPvRuXDAycoVZxmA" alt="Soren Lindqvist" class="w-11 h-11 rounded-full object-cover">
+              <div>
+                <p class="font-body text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Soren Lindqvist</p>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">@soren.l · Quiet mode</p>
+              </div>
+            </div>
+            <a href="../drops-inbox/DropsInbox.html" aria-label="Send Drop to Soren" class="apple-press px-md py-xs rounded-full bg-light-surface-elevated dark:bg-dark-surface-elevated text-light-on-surface dark:text-dark-on-surface font-body text-label-sm">
+              <span data-design-text-token="label-sm">Drop</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Frosted Translucent 4-Tab Bottom Navigation -->
+    <nav aria-label="Primary navigation" class="apple-nav-glass fixed bottom-0 left-0 right-0 max-w-[390px] mx-auto border-t border-light-outline-variant dark:border-dark-outline-variant px-xl py-md z-30">
+      <ul class="grid grid-cols-4 items-center">
+        <li>
+          <a href="../home/Home.html" class="apple-press flex flex-col items-center gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">home</span>
+            <span class="font-body text-label-sm" data-design-text-token="label-sm">Home</span>
+          </a>
+        </li>
+        <li>
+          <a href="../drops-inbox/DropsInbox.html" class="apple-press flex flex-col items-center gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">graphic_eq</span>
+            <span class="font-body text-label-sm" data-design-text-token="label-sm">Drops</span>
+          </a>
+        </li>
+        <li>
+          <a href="../circle/Circle.html" aria-current="page" class="apple-press flex flex-col items-center gap-xs text-light-primary dark:text-dark-primary">
+            <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">group</span>
+            <span class="font-body text-label-sm" data-design-text-token="label-sm">Circle</span>
+          </a>
+        </li>
+        <li>
+          <a href="../security-center/SecurityCenter.html" class="apple-press flex flex-col items-center gap-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">shield_person</span>
+            <span class="font-body text-label-sm" data-design-text-token="label-sm">Profile</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </div>
+
+  <script>
+    document.querySelectorAll('.apple-press').forEach((el) => {
+      el.addEventListener('pointerdown', () => {
+        el.classList.add('is-pressed');
+        if (navigator.vibrate) navigator.vibrate(8);
+      });
+      const release = () => el.classList.remove('is-pressed');
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointercancel', release);
+      el.addEventListener('pointerleave', release);
+    });
+  </script>
+
+
+</body></html>
