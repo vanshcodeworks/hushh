@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stateOf } from '@hushh/config';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
+import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon, useReducedMotion } from '~/design';
 import { LoadingBlock, NoticeBanner, routeParam, unavailableMessage, useResource } from './_layout';
 import { startCall } from '~/services/calls';
@@ -439,7 +440,7 @@ function HoldToTalk({
           label="cancel this take"
           onPress={onCancel}
           style={{
-            minHeight: 36,
+            minHeight: touch.minTarget,
             paddingHorizontal: theme.spacing.lg,
             borderRadius: theme.radius.full,
             borderWidth: 1,
@@ -542,7 +543,7 @@ function ContactSheet({
                 disabled={busy}
                 onPress={() => onCall(contact)}
                 style={{
-                  minHeight: 36,
+                  minHeight: touch.minTarget,
                   paddingHorizontal: theme.spacing.md,
                   borderRadius: theme.radius.full,
                   borderWidth: 1,
@@ -680,7 +681,12 @@ export default function WalkieRoute(): React.ReactElement {
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <View style={[styles.header, { paddingTop: insets.top + theme.spacing.section }]}>
-        <PressableScale label="back" onPress={() => router.back()} haptic="light" style={styles.iconButton}>
+        <PressableScale
+          label="back"
+          onPress={() => router.back()}
+          haptic="light"
+          style={[styles.iconButton, { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.outlineVariant }]}
+        >
           <Mark name="arrow-back" size={20} color={theme.colors.onSurface} />
         </PressableScale>
         <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
@@ -704,7 +710,7 @@ export default function WalkieRoute(): React.ReactElement {
             hint="opens your circle"
             disabled={busy}
             onPress={() => setPicking(true)}
-            style={styles.selector}
+            style={[styles.selector, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}
           >
             <Avatar displayName={recipient?.displayName ?? 'pick a contact'} size={36} />
             <View style={{ gap: 2 }}>
@@ -765,7 +771,7 @@ export default function WalkieRoute(): React.ReactElement {
               flexDirection: 'row',
               alignItems: 'center',
               gap: theme.spacing.sm,
-              minHeight: 36,
+              minHeight: touch.minTarget,
               paddingHorizontal: theme.spacing.lg,
               borderRadius: theme.radius.full,
               borderWidth: 1,
@@ -982,31 +988,51 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-    gap: 12,
+    paddingHorizontal: spacing.pageMargin,
+    paddingBottom: spacing.sm,
+    gap: spacing.md,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 9999,
+    width: touch.minTarget,
+    height: touch.minTarget,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12, flexGrow: 1 },
-  center: { alignItems: 'center', gap: 20, paddingVertical: 24 },
+  scroll: {
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing['3xl'],
+    gap: spacing.md,
+    flexGrow: 1,
+  },
+  center: { alignItems: 'center', gap: spacing.xl, paddingVertical: spacing['2xl'] },
   selector: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    borderRadius: 9999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    gap: spacing.md,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     borderWidth: 1,
   },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 20, padding: 12 },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  wideGhost: { minHeight: 52, borderRadius: 9999, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+  },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  rowAction: { minHeight: touch.minTarget, justifyContent: 'center', paddingHorizontal: spacing.sm },
+  wideGhost: {
+    minHeight: touch.minTarget + 8,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.sm,
+  },
 });

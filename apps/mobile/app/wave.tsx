@@ -839,8 +839,8 @@ export default function WaveRoute(): React.ReactElement {
                     </View>
                   </View>
                   <IconCircle
-                    icon="alert"
-                    label={wave.status === 'expired' ? 'this wave has expired' : `wave status ${wave.status}`}
+                    icon={wave.status === 'expired' ? 'alert' : 'clock'}
+                    label={`this wave is ${wave.status}`}
                     tone={wave.status === 'expired' ? 'danger' : 'elevated'}
                     onPress={() =>
                       setNotice({

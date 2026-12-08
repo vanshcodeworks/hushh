@@ -217,7 +217,6 @@ function IconCircle({
 
 function Avatar({
   displayName,
-  avatarUrl,
   size = 44,
   verified = false,
   ring,

@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stateOf } from '@hushh/config';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
+import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon } from '~/design';
 import { LoadingBlock, NoticeBanner, unavailableMessage, useResource } from './_layout';
 import { createRoom, joinRoom, leaveRoom, listRoomMembers, listRooms } from '~/services/rooms';
@@ -288,7 +289,7 @@ function CreateSheet({
             borderColor: theme.colors.outlineVariant,
             borderRadius: theme.radius.md,
             paddingHorizontal: theme.spacing.lg,
-            minHeight: 48,
+            minHeight: touch.minTarget + 4,
             ...theme.typography['label-lg'],
             color: theme.colors.onSurface,
           }}
@@ -334,7 +335,7 @@ function CreateSheet({
           disabled={busy}
           onPress={onCreate}
           style={{
-            minHeight: 52,
+            minHeight: touch.minTarget + 8,
             borderRadius: theme.radius.full,
             backgroundColor: theme.colors.primary,
             alignItems: 'center',
@@ -649,27 +650,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-    gap: 12,
+    paddingHorizontal: spacing.pageMargin,
+    paddingBottom: spacing.sm,
+    gap: spacing.md,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 9999,
+    width: touch.minTarget,
+    height: touch.minTarget,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12, flexGrow: 1 },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  participantGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingVertical: 12 },
-  participant: { alignItems: 'center', gap: 4, minWidth: 64 },
+  scroll: {
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing['3xl'],
+    gap: spacing.md,
+    flexGrow: 1,
+  },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
+  participantGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  participant: { alignItems: 'center', gap: spacing.xs, minWidth: 64 },
   widePill: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 9999,
+    minHeight: touch.minTarget + 4,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: spacing.md,
   },
 });

@@ -32,6 +32,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isEnabled, stateOf } from '@hushh/config';
 import { useTheme } from '~/theme';
+import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon, useReducedMotion } from '~/design';
 import { LoadingBlock, NoticeBanner, routeParam, useResource } from '../_layout';
 import { getMe } from '~/services/auth';
@@ -48,7 +49,7 @@ import type { Call } from '@hushh/contracts';
  * `~/components`, so the treatment below is built from design tokens only).
  * ------------------------------------------------------------------ */
 
-/** `m:ss`, tabular, exactly like the share helper — no dependency needed. */
+/** `m:ss`, tabular — the same shape the shared DurationLabel helper produces. */
 function formatDuration(ms: number): string {
   const totalSeconds = Math.max(0, Math.round(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -1089,36 +1090,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-    gap: 12,
+    paddingHorizontal: spacing.pageMargin,
+    paddingBottom: spacing.sm,
+    gap: spacing.md,
   },
-  headerSpacer: { width: 40 },
+  headerSpacer: { width: touch.minTarget },
   body: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 20,
-    paddingHorizontal: 20,
+    gap: spacing.xl,
+    paddingHorizontal: spacing.pageMargin,
   },
-  identity: { alignItems: 'center', gap: 20 },
-  footer: { paddingHorizontal: 20, gap: 12 },
-  controlGrid: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  identity: { alignItems: 'center', gap: spacing.xl },
+  footer: { paddingHorizontal: spacing.pageMargin, gap: spacing.md },
+  controlGrid: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   widePill: {
     flex: 1,
-    minHeight: 48,
+    minHeight: touch.minTarget + 4,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: spacing.md,
   },
   wideGhost: {
-    minHeight: 52,
+    minHeight: touch.minTarget + 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   voicemailButton: {
     width: 80,
     height: 80,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },

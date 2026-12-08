@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stateOf } from '@hushh/config';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
+import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon } from '~/design';
 import { useDropPlayback } from '~/hooks/useDropPlayback';
 import { LoadingBlock, NoticeBanner, useResource } from './_layout';
@@ -601,7 +602,7 @@ export default function PingsRoute(): React.ReactElement {
                 label="cancel this take"
                 onPress={recorder.cancel}
                 style={{
-                  minHeight: 36,
+                  minHeight: touch.minTarget,
                   paddingHorizontal: theme.spacing.lg,
                   borderRadius: theme.radius.full,
                   borderWidth: 1,
@@ -620,7 +621,7 @@ export default function PingsRoute(): React.ReactElement {
                 onPress={() => void recorder.send()}
                 haptic="medium"
                 style={{
-                  minHeight: 36,
+                  minHeight: touch.minTarget,
                   paddingHorizontal: theme.spacing.lg,
                   borderRadius: theme.radius.full,
                   backgroundColor: theme.colors.surfaceElevated,
@@ -736,7 +737,7 @@ export default function PingsRoute(): React.ReactElement {
                         if (contact) startMissedVoicemail(contact);
                       }}
                       style={{
-                        minHeight: 36,
+                        minHeight: touch.minTarget,
                         paddingHorizontal: theme.spacing.md,
                         borderRadius: theme.radius.full,
                         borderWidth: 1,
@@ -932,31 +933,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-    gap: 12,
+    paddingHorizontal: spacing.pageMargin,
+    paddingBottom: spacing.sm,
+    gap: spacing.md,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 9999,
+    width: touch.minTarget,
+    height: touch.minTarget,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12, flexGrow: 1 },
-  friendGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'flex-start' },
-  center: { alignItems: 'center', gap: 12, paddingVertical: 16 },
-  pingCircle: { width: 144, height: 144, borderRadius: 9999, alignItems: 'center', justifyContent: 'center' },
-  pingInner: { alignItems: 'center', justifyContent: 'center', gap: 6, padding: 12 },
+  scroll: {
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing['3xl'],
+    gap: spacing.md,
+    flexGrow: 1,
+  },
+  friendGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'flex-start' },
+  center: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.lg },
+  pingCircle: { width: 144, height: 144, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  pingInner: { alignItems: 'center', justifyContent: 'center', gap: spacing.xs + 2, padding: spacing.md },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 48,
-    paddingHorizontal: 16,
-    borderRadius: 9999,
+    gap: spacing.md,
+    minHeight: touch.minTarget + 4,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.full,
     borderWidth: 1,
   },
-  kindChip: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 10, gap: 2, minHeight: 48, justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 24, padding: 12 },
+  kindChip: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md - 2,
+    gap: spacing.xs,
+    minHeight: touch.minTarget + 4,
+    justifyContent: 'center',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.xl,
+    padding: spacing.md,
+  },
 });

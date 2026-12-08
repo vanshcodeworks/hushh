@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { stateOf } from '@hushh/config';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
+import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon } from '~/design';
 import { LoadingBlock, NoticeBanner, routeParam, useResource } from '../_layout';
 import { getRoom, inviteToRoom, joinRoom, leaveRoom, listRoomMembers } from '~/services/rooms';
@@ -685,28 +686,40 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 8,
-    gap: 12,
+    paddingHorizontal: spacing.pageMargin,
+    paddingBottom: spacing.sm,
+    gap: spacing.md,
   },
-  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12, flexGrow: 1 },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  participantGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingVertical: 12 },
-  participant: { alignItems: 'center', gap: 4, minWidth: 64 },
+  scroll: {
+    paddingHorizontal: spacing.pageMargin,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing['3xl'],
+    gap: spacing.md,
+    flexGrow: 1,
+  },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  participantGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  participant: { alignItems: 'center', gap: spacing.xs, minWidth: 64 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: spacing.md,
     borderWidth: 1,
-    borderRadius: 24,
-    padding: 12,
+    borderRadius: radius.xl,
+    padding: spacing.md,
   },
   widePill: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 9999,
+    minHeight: touch.minTarget + 4,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: spacing.md,
   },
 });
