@@ -27,7 +27,7 @@ import { EmptyState, ErrorState, LoadingSkeleton } from '~/components';
 import { ThemeProvider, useTheme } from '~/theme';
 import { errorCode, errorMessage, isOnline } from '~/services/api-client';
 import { getMe } from '~/services/auth';
-import { endCall, startCall } from '~/services/calls';
+import { endCall } from '~/services/calls';
 import { configureCallSession, getCallSessionDeps } from '~/features/calls/session';
 import { listContacts } from '~/services/contacts';
 import { getCryptoAdapter } from '~/services/crypto-adapter';
@@ -234,10 +234,9 @@ export function routeFromHushhUrl(url: string): string | null {
   if (!head) return null;
   switch (head.toLowerCase()) {
     case 'call-user':
-      // Widget/notification "call this person" intent: id is a USER id, so we
-      // start a fresh call and route to the new call id (handled in the
-      // deep-link effect below) instead of /call/{userId} (call not found).
-      return id ? `hushh-call-user:${encodeURIComponent(id)}` : null;
+      // Widget/notification "call this person" intent: id is a USER id; the
+      // call-user/[id] route starts a fresh call and replaces to /call/{id}.
+      return id ? `/call-user/${encodeURIComponent(id)}` : null;
     case CALL_PATH:
       return id ? `/call/${encodeURIComponent(id)}` : null;
     case DROP_PATH:
@@ -410,6 +409,7 @@ function AppStack({ unlocked }: { unlocked: boolean }): React.ReactElement {
         <Stack.Screen name="(main)" />
         <Stack.Screen name="conversation/[id]" />
         <Stack.Screen name="call/[id]" />
+        <Stack.Screen name="call-user/[id]" />
         <Stack.Screen name="walkie" />
         <Stack.Screen name="capsules" />
         <Stack.Screen name="wave" />
@@ -469,15 +469,7 @@ function AuthGate(): React.ReactElement {
     const open = (url: string | null): void => {
       if (!url || !unlocked) return;
       const route = routeFromHushhUrl(url);
-      if (!route) return;
-      if (route.startsWith('hushh-call-user:')) {
-        const userId = decodeURIComponent(route.slice('hushh-call-user:'.length));
-        void startCall({ calleeId: userId })
-          .then((call) => router.push(`/call/${call.id}`))
-          .catch(() => undefined);
-        return;
-      }
-      router.push(route);
+      if (route) router.push(route);
     };
     void Linking.getInitialURL().then(open);
     const subscription = Linking.addEventListener('url', (event) => open(event.url));
