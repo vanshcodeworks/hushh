@@ -1,8 +1,8 @@
 /**
  * Welcome: the wordmark, the availability pill and the hero bento that explain
- * what HUSSH is in one glance. No account is created and no permission is
- * requested here — the privacy promise is shown first, and the two footer
- * actions hand off to the privacy promise and to sign-in.
+ * what HUSSH is in one glance, plus the privacy promise on the same screen
+ * (Welcome + Privacy merged). No account is created and no permission is
+ * requested here — the footer actions hand off to account creation and sign-in.
  *
  * Visual reference: docs/design/stitch/a._onboarding_welcome/code.html
  * (Tactile Bento: Sandstone ground, Paper White bento cards, Cobalt accent).
@@ -13,6 +13,7 @@ import { WaveLoading } from '~/components/WaveLoading';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '~/design';
+import { EncryptedBadge } from '~/components';
 import { useFontsReady, useTheme } from '~/theme';
 import { stateOf } from '@hushh/config';
 import { unavailableMessage } from '../_layout';
@@ -23,6 +24,14 @@ const HERO_PHOTO_URI =
 
 /** Waveform bars used as the honest fallback when the hero photo cannot load. */
 const FALLBACK_BARS = [12, 20, 32, 16, 40, 24, 16, 12] as const;
+
+/** The privacy promise, folded into Welcome (was its own STEP 2 screen). */
+const PROMISES: readonly string[] = [
+  'Audio is encrypted on this device before it is uploaded. The server moves opaque bytes only.',
+  'No address book, contact name, transcript or message content is ever sent in a push notification.',
+  'Drops expire. Expired audio objects and their metadata are deleted.',
+  'Your private keys stay in the platform keystore and never leave the device.',
+];
 
 export default function WelcomeRoute(): React.ReactElement {
   const theme = useTheme();
@@ -216,11 +225,56 @@ export default function WelcomeRoute(): React.ReactElement {
         </Text>
       </View>
 
+      {/* Privacy promise (merged from the old standalone privacy screen). */}
+      <View style={{ gap: theme.spacing.md }}>
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text
+            allowFontScaling
+            accessibilityRole="header"
+            style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}
+          >
+            What HUSSH promises
+          </Text>
+          <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+            Four promises. No fine print, and no phone number required.
+          </Text>
+        </View>
+        {PROMISES.map((promise) => (
+          <View
+            key={promise}
+            style={[
+              styles.promise,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outlineVariant,
+                borderRadius: theme.radius.xl,
+                padding: theme.spacing.lg,
+                gap: theme.spacing.md,
+              },
+            ]}
+          >
+            <Icon name="check" color={theme.colors.primary} size={16} />
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurface, flex: 1 }}>
+              {promise}
+            </Text>
+          </View>
+        ))}
+        <View style={[styles.badgeRow, { gap: theme.spacing.md }]}>
+          <EncryptedBadge verified={false} />
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, flex: 1 }}
+          >
+            identities are compared out-of-band in Trust Check
+          </Text>
+        </View>
+      </View>
+
       <View style={[styles.footer, { gap: theme.spacing.sm }]}>
         <PillButton
           label="Create your HUSSH"
-          accessibilityHint="opens the privacy promise, then account creation"
-          onPress={() => router.push('/(onboarding)/privacy')}
+          accessibilityHint="creates your account, then your voice handle"
+          onPress={() => router.push('/(onboarding)/create-account')}
         />
         <TextButton label="Sign in" onPress={() => router.push('/(onboarding)/sign-in')} />
         <Text
@@ -242,7 +296,7 @@ export default function WelcomeRoute(): React.ReactElement {
 
 /* ------------------------------------------------------------------ *
  * Onboarding chrome shared by the screens that follow this one
- * (privacy, identity, sign-in, create-account) — the same pattern the root
+ * (identity, sign-in, create-account) — the same pattern the root
  * layout already uses for its shared route helpers.
  * ------------------------------------------------------------------ */
 
@@ -462,6 +516,8 @@ const styles = StyleSheet.create({
   },
   stripCopy: { flex: 1 },
   headline: {},
+  promise: { flexDirection: 'row', alignItems: 'flex-start', borderWidth: 1 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   footer: {},
   button: { width: '100%' },
   buttonFace: {

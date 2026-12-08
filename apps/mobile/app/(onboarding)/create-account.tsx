@@ -159,7 +159,7 @@ export default function CreateAccountRoute(): React.ReactElement {
           The crypto adapter in @hushh/crypto is not exposed by this build. Account creation is pending
           that adapter; no key material is generated or stored until it is.
         </Text>
-        <OnboardingHeader step="STEP 3 OF 5" onBack={() => router.back()} />
+        <OnboardingHeader step="STEP 2 OF 4" onBack={() => router.back()} />
       </View>
     );
   }
@@ -219,7 +219,7 @@ export default function CreateAccountRoute(): React.ReactElement {
         flexGrow: 1,
       }}
     >
-      <OnboardingHeader step="STEP 3 OF 5" onBack={() => router.back()} />
+      <OnboardingHeader step="STEP 2 OF 4" onBack={() => router.back()} />
 
       <View style={[styles.body, { gap: theme.spacing.xl }]}>
         <View style={{ gap: theme.spacing.xs }}>

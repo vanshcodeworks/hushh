@@ -90,7 +90,7 @@ export default function PermissionsRoute(): React.ReactElement {
         },
       ]}
     >
-      <OnboardingHeader step="STEP 5 OF 5" onBack={() => router.back()} />
+      <OnboardingHeader step="STEP 4 OF 4" onBack={() => router.back()} />
 
       {step === 'microphone' ? (
         <PermissionScreen

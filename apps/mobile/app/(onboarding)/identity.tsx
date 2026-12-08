@@ -117,7 +117,7 @@ export default function IdentityRoute(): React.ReactElement {
           pending that adapter; no key material is generated or stored until it is.
         </Text>
         <OnboardingHeader
-          step={hasAccount ? 'STEP 2 OF 2' : 'STEP 4 OF 5'}
+          step={hasAccount ? 'STEP 2 OF 2' : 'STEP 3 OF 4'}
           onBack={() => router.back()}
         />
       </View>
@@ -138,7 +138,7 @@ export default function IdentityRoute(): React.ReactElement {
           },
         ]}
       >
-        <OnboardingHeader step="STEP 3 OF 5" onBack={() => router.back()} />
+        <OnboardingHeader step="STEP 3 OF 4" onBack={() => router.back()} />
         <View style={styles.body}>
           <EmptyState
             title="no account on this device yet"
@@ -192,7 +192,7 @@ export default function IdentityRoute(): React.ReactElement {
       ]}
     >
       <OnboardingHeader
-        step={hasAccount ? 'STEP 2 OF 2' : 'STEP 4 OF 5'}
+        step={hasAccount ? 'STEP 2 OF 2' : 'STEP 3 OF 4'}
         onBack={() => router.back()}
       />
 
