@@ -102,6 +102,6 @@ export function useWalkie(peerId: string | null = null): WalkieSession {
 const STATUS: Record<WalkieState, string> = {
   idle: 'hold to talk',
   requesting: 'asking for the microphone',
-  speaking: 'you are live — release to send',
+  speaking: 'you are live: release to send',
   sending: 'encrypting and sending',
 };

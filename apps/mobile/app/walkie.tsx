@@ -3,7 +3,7 @@
  *
  * The rollout state is read from @hushh/config, never assumed. Walkie's live
  * low-latency session and its delivery job are not implemented in this build, so
- * the screen says that plainly — and then does the part that IS real: a genuine
+ * the screen says that plainly: and then does the part that IS real: a genuine
  * hold-to-talk Ping, recorded, encrypted on this device and queued in the
  * offline-safe outbox. Pings are only ever labelled with their true queue
  * state, so a queued ping is never shown as delivered.
@@ -632,7 +632,7 @@ export default function WalkieRoute(): React.ReactElement {
         });
         setNotice({
           text: outcome.queued
-            ? `Ping to ${recipient.displayName} queued on this device — ${outcome.label}.`
+            ? `Ping to ${recipient.displayName} queued on this device: ${outcome.label}.`
             : `Ping to ${recipient.displayName} ${outcome.label.toLowerCase()}.`,
           tone: 'info',
         });
@@ -760,7 +760,7 @@ export default function WalkieRoute(): React.ReactElement {
             onHold={() => {
               if (!recipient) {
                 setNotice({
-                  text: 'Pick a contact first — a take recorded with nobody to encrypt it for cannot be saved.',
+                  text: 'Pick a contact first: a take recorded with nobody to encrypt it for cannot be saved.',
                   tone: 'warn',
                 });
                 return;
@@ -825,12 +825,12 @@ export default function WalkieRoute(): React.ReactElement {
         {/* ---- Rollout honesty ---- */}
         <Card>
           <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
-            {available ? 'walkie is live' : 'the live session is not implemented yet'}
+            {available ? 'Walkie is live' : "Walkie isn't live yet"}
           </Text>
           <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
             {available
-              ? 'Hold the record button in a conversation for the same hands-free flow; Walkie adds a persistent low-latency session on top of it.'
-              : `${unavailableMessage('FEATURE_WALKIE', 'Walkie')} No microphone session is started here. What does work is a real hold-to-talk Ping: 2–10 seconds, encrypted on this device, queued and sent on reconnect when you are offline.`}
+              ? 'Same hold-to-talk flow, live.'
+              : 'Hold-to-talk Pings below still work, even offline.'}
           </Text>
         </Card>
 
@@ -847,8 +847,7 @@ export default function WalkieRoute(): React.ReactElement {
 
           {pendingPings.length === 0 ? (
             <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
-              No pings queued. Hold the circle above and your first Ping — 2–10 seconds, encrypted on this device —
-              appears here until the server accepts it.
+              No pings queued yet. Hold the circle above.
             </Text>
           ) : (
             pendingPings.slice(0, 4).map((row) => (
@@ -979,7 +978,7 @@ export default function WalkieRoute(): React.ReactElement {
           style={[styles.wideGhost, { borderColor: theme.colors.secondary }]}
         >
           <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.secondary }}>
-            open private rooms ({stateOf('FEATURE_PRIVATE_ROOMS')})
+            open private rooms
           </Text>
         </PressableScale>
       </ScrollView>

@@ -1,5 +1,5 @@
 /**
- * HUSHH design tokens — "Tactile Bento".
+ * HUSHH design tokens: "Tactile Bento".
  *
  * Source of truth: docs/design/stitch/hushh_design_system.md (the Stitch design
  * system). Light is the primary theme; dark is a full companion, not an inversion.

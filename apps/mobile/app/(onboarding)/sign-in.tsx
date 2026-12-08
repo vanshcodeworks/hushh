@@ -121,7 +121,7 @@ export default function SignInRoute(): React.ReactElement {
           Nothing is stored on a failed sign-in: the token pair is only written once the server accepts
           the password.
         </Text>
-        <OnboardingHeader step="STEP 1 OF 2" onBack={() => router.back()} />
+        <OnboardingHeader step="1 of 2" onBack={() => router.back()} />
       </View>
     );
   }
@@ -176,7 +176,7 @@ export default function SignInRoute(): React.ReactElement {
         },
       ]}
     >
-      <OnboardingHeader step="STEP 1 OF 2" onBack={() => router.back()} />
+      <OnboardingHeader step="1 of 2" onBack={() => router.back()} />
 
       <View style={[styles.body, { gap: theme.spacing.xl }]}>
         <View style={{ gap: theme.spacing.xs }}>

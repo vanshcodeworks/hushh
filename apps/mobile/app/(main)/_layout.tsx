@@ -10,7 +10,7 @@
  *
  * Icon + label use the standard tabBarIcon/tabBarLabel slots (a custom
  * tabBarLabel embedding its own icon+text double-renders and overflows the
- * bar — seen on device as placeholder boxes with clipped labels). The pill
+ * bar: seen on device as placeholder boxes with clipped labels). The pill
  * treatment lives in tabBarButton instead.
  */
 import React from 'react';

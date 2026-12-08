@@ -1,5 +1,5 @@
 /**
- * Widget snapshot sync — the module that finally fills the widgets with data.
+ * Widget snapshot sync: the module that finally fills the widgets with data.
  *
  * `src/widgets/bridge.ts` was the only app↔widget boundary, but nothing ever called
  * `updateInbox` / `updateFavourites` / `updateQuickVoice`, so every widget rendered its
@@ -13,7 +13,7 @@
  * | `VoiceInboxWidget` | newest **incoming** Drop/Ping + its sender | `messageId` drives the `play:`/`reply:` targets; `unreadCount` counts unread incoming messages **within the scanned page** (`INBOX_SCAN_LIMIT`), presented as such. `playing` / `progress` are always `false` / `0` (see "Honest placeholders" below). |
  * | `FavouriteContactsWidget` | contacts with `isFavourite` and not `isBlocked` | `available` comes from `contact.availability === 'available'`; `availabilityLabel` distinguishes busy/hidden. |
  * | `QuickVoiceWidget` | the selected quick-voice contact | Selection is persisted in the secure store; `setQuickVoiceContactId` sets it. `contactId` drives the `record:` target. |
- * | `PresenceWidget` | own profile (`getMe`) | Availability shown as-is; the `presence:cycle` button calls `updateMe` from the interaction handler below — only while the app process is alive (Android broadcast limitation, see `bridge.ts`). |
+ * | `PresenceWidget` | own profile (`getMe`) | Availability shown as-is; the `presence:cycle` button calls `updateMe` from the interaction handler below: only while the app process is alive (Android broadcast limitation, see `bridge.ts`). |
  *
  * WHAT IT NEVER PUSHES
  * -------------------
@@ -247,7 +247,7 @@ async function loadQuickVoiceSelection(): Promise<string | null> {
 }
 
 /**
- * Set the contact the Quick Voice widget records to. No screen calls this yet — the
+ * Set the contact the Quick Voice widget records to. No screen calls this yet: the
  * selection is still a resolved default (see `resolveQuickVoiceContact`), and this is the
  * setter a conversation screen should call once a user picks a quick-voice target.
  */
@@ -507,7 +507,7 @@ async function runPush(): Promise<void> {
 
 /**
  * Ask for a push, coalescing bursts. `delayMs = 0` pushes as soon as the current task,
- * if any, is done — used for foreground transitions and explicit requests.
+ * if any, is done: used for foreground transitions and explicit requests.
  */
 export function requestWidgetPush(delayMs: number = PUSH_DEBOUNCE_MS): void {
   if (pushTimer) clearTimeout(pushTimer);
@@ -551,7 +551,7 @@ const SYNCABLE_EVENT_TYPES: ReadonlySet<RealtimeEvent['type']> = new Set([
  *
  * Reachable only from a widget tap while the app process is alive: on
  * Android expo-widgets buttons are broadcasts forwarded to JS only in that
- * case (see `bridge.ts`). A tap with the app killed is lost — the widget
+ * case (see `bridge.ts`). A tap with the app killed is lost: the widget
  * intentionally does not change its label locally, so it can never claim an
  * availability the server has not confirmed. Never throws.
  */
@@ -591,7 +591,7 @@ export function startWidgetSync(): () => void {
   // Widget button presses: the bridge maps the target to a hushh:// deep link
   // and opens it itself; subscribing here is what makes taps do anything when
   // the app process is already alive (nothing else ever subscribed).
-  // `presence:cycle` has no deep link by design — it is handled here with a
+  // `presence:cycle` has no deep link by design: it is handled here with a
   // real `updateMe` call, then the snapshot is re-pushed so the widget shows
   // the server-confirmed value (never a locally flipped guess).
   const widgetInteractionSubscription = onWidgetInteraction((interaction) => {

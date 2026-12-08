@@ -1,9 +1,9 @@
 /**
  * Notifications: the live realtime event feed plus the real push permission and
- * device registration. The feed never shows Drop content — only the event type,
+ * device registration. The feed never shows Drop content: only the event type,
  * the timestamp and the opaque ids, which is all the transport carries.
  *
- * Visual system: "Tactile Bento" — see docs/design/stitch/hushh_design_system.md.
+ * Visual system: "Tactile Bento": see docs/design/stitch/hushh_design_system.md.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -268,7 +268,7 @@ function StateCard({
 }
 
 /* ------------------------------------------------------------------ *
- * Event vocabulary — opaque ids only, never content
+ * Event vocabulary: opaque ids only, never content
  * ------------------------------------------------------------------ */
 
 /** The opaque ids a RealtimeEvent may carry; never content, never names. */
@@ -486,7 +486,7 @@ export default function NotificationsRoute(): React.ReactElement {
         {sorted.length === 0 ? (
           <StateCard
             title="nothing has arrived yet"
-            message="Events appear here as the authenticated socket delivers them. Push notifications only ever say that something arrived — never what it contains."
+            message="Nothing yet. Notifications never show message content."
             actionLabel="open home"
             onAction={() => router.push('/(main)/home')}
           />

@@ -3,7 +3,7 @@
  * permissions, storage, about and account deletion. Every row performs a real
  * action or navigates to the screen that owns the real action.
  *
- * Visual system: "Tactile Bento" sectioned bento rows — see
+ * Visual system: "Tactile Bento" sectioned bento rows: see
  * docs/design/stitch/hushh_design_system.md.
  */
 import React, { useEffect, useState } from 'react';
@@ -595,9 +595,9 @@ export default function SettingsRoute(): React.ReactElement {
                 <Row
                   icon="settings"
                   label="transcription"
-                  value={stateOf('FEATURE_TRANSCRIPTION')}
+                  value="soon"
                   onPress={() =>
-                    setNotice('Transcription is not available yet. Rollout state for FEATURE_TRANSCRIPTION is off.')
+                    setNotice("Transcription isn't live yet.")
                   }
                 />
               ) : null}

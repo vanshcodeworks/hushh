@@ -1,5 +1,5 @@
 /**
- * HUSHH Home: the Tactile Bento home screen — wordmark + availability pill,
+ * HUSHH Home: the Tactile Bento home screen: wordmark + availability pill,
  * the voice instrument, Circle favourites, recent Drops, upcoming capsules and
  * the queued-outbox notice. Every control calls a service or navigates.
  *
@@ -563,7 +563,7 @@ export default function HomeRoute(): React.ReactElement {
                       }}
                     >
                       {contact.fingerprintChanged
-                        ? 'identity changed — verify again'
+                        ? 'identity changed: verify again'
                         : (relativeTime(contact.lastContactAt) ?? `@${contact.username}`)}
                     </Text>
                   </View>
@@ -612,7 +612,7 @@ export default function HomeRoute(): React.ReactElement {
                     allowFontScaling
                     style={{ ...theme.typography['mono-md'], color: theme.colors.onSurface }}
                   >
-                    {relativeTime(contact.lastContactAt) ?? '—'}
+                    {relativeTime(contact.lastContactAt) ?? ', '}
                   </Text>
                 </View>
               </View>
@@ -893,7 +893,7 @@ function QuickPill({
 }
 
 /* ------------------------------------------------------------------ *
- * Copy helpers — real data only, never an invented number
+ * Copy helpers: real data only, never an invented number
  * ------------------------------------------------------------------ */
 
 function greeting(): string {

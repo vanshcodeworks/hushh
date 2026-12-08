@@ -1,5 +1,5 @@
 /**
- * Pure widget logic — no React Native, no expo-widgets, no network.
+ * Pure widget logic: no React Native, no expo-widgets, no network.
  *
  * Everything in here is a deterministic function of snapshot data, so it can be
  * unit-tested in plain vitest without mocking the native widget runtime:
@@ -52,7 +52,7 @@ export function parseWidgetId(raw: string): string | null {
  *
  * `presence:cycle` deliberately maps to null: cycling availability is an
  * in-process `updateMe` call made by the interaction handler in `sync.ts`
- * (only possible while the app process is alive — see the Android limitation
+ * (only possible while the app process is alive: see the Android limitation
  * documented there), not navigation. `presence:open` is the fallback that
  * opens the profile screen.
  *
@@ -135,7 +135,7 @@ export function isWidgetAvailability(value: string): value is WidgetAvailability
 /**
  * Short label a widget may show for a contact (or for ourselves).
  * `hidden` is a privacy choice by the peer, so the widget must not claim they
- * are "offline" — the honest word is "unavailable".
+ * are "offline": the honest word is "unavailable".
  */
 export function availabilityLabelForWidget(raw: string): string {
   switch (raw) {
@@ -185,7 +185,7 @@ export interface InboxSummary<T extends InboxMessageLike> {
   /**
    * Unread incoming messages *within the scanned page*. Callers fetch a
    * bounded page (see `INBOX_SCAN_LIMIT` in `sync.ts`), so this is a count of
-   * what was scanned, presented as such — never a server-wide total.
+   * what was scanned, presented as such: never a server-wide total.
    */
   unreadCount: number;
 }

@@ -67,7 +67,7 @@ describe('mobile base64 encoders', () => {
 });
 
 describe('mobile UTF-8 helpers', () => {
-  const samples = ['', 'ascii', 'café résumé', '— em dash —', '🔥🎙️ emoji', '日本語テスト', 'a'.repeat(200)];
+  const samples = ['', 'ascii', 'café résumé', ',  em dash , ', '🔥🎙️ emoji', '日本語テスト', 'a'.repeat(200)];
 
   it('matches Buffer UTF-8 encoding', () => {
     for (const sample of samples) {

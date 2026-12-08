@@ -3,7 +3,7 @@
  * device list, and the doors into Security Centre, Settings, Notifications and
  * the QR routes.
  *
- * Visual system: "Tactile Bento" — see
+ * Visual system: "Tactile Bento": see
  * docs/design/stitch/q._profile_security_center/code.html and
  * docs/design/stitch/hushh_design_system.md.
  */
@@ -592,7 +592,7 @@ export default function ProfileRoute(): React.ReactElement {
                       selectable
                       style={{ ...theme.typography['mono-md'], color: theme.colors.primary }}
                     >
-                      {codes[contact.id] ?? 'code unavailable — the crypto adapter is not exposed in this build'}
+                      {codes[contact.id] ?? 'code unavailable: the crypto adapter is not exposed in this build'}
                     </Text>
                   </View>
                 </View>

@@ -5,7 +5,7 @@ import { AnimatedPressable, usePressScale } from './press';
 
 /**
  * The bento unit: a crisp `surface` module on `background` with a 1px
- * `outlineVariant` hairline border and `radius.xl` (24px) corners — no drop
+ * `outlineVariant` hairline border and `radius.xl` (24px) corners: no drop
  * shadow. Pass `accent` for a live-voice / recorded accent modal tint (a 5%
  * tint layer plus an accent hairline), matching the Stitch cards.
  */

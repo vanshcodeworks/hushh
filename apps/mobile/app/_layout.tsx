@@ -173,9 +173,10 @@ export function AsyncBody<T>({
  * Feature-flag honesty
  * ------------------------------------------------------------------ */
 
-/** Honest copy for anything that is not shipped yet. Never a dead button. */
+/** Short honest copy for anything not shipped yet. Never a dead button. */
 export function unavailableMessage(flag: FeatureFlag, feature: string): string {
-  return `${feature} is not available yet. Rollout state for ${flag}: ${stateOf(flag)}.`;
+  void flag;
+  return `${feature} isn't live yet.`;
 }
 
 /**

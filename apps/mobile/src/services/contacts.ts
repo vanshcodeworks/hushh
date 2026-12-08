@@ -43,8 +43,8 @@ export async function deleteContact(id: string): Promise<void> {
 
 /**
  * Block/unblock by the peer's user id (not the contact-row id used by
- * updateContact). The API returns an ack ({ blocked: true }), not a Contact —
- * blocking deletes the contact row — so no response schema is parsed.
+ * updateContact). The API returns an ack ({ blocked: true }), not a Contact , 
+ * blocking deletes the contact row: so no response schema is parsed.
  */
 export async function setBlocked(id: string, blocked: boolean): Promise<void> {
   await apiRequest({ method: 'POST', path: `/contacts/${id}/${blocked ? 'block' : 'unblock'}` });

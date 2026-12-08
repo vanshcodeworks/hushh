@@ -175,7 +175,7 @@ export async function removeOutboxEntry(id: string): Promise<void> {
 /**
  * Delete a row ONLY while it is still unsent (queued/failed). The state check
  * is inside the DELETE itself, so a flush that just sent the row (or is
- * mid-upload) can never be undone by accident — a sent row is untouched and
+ * mid-upload) can never be undone by accident: a sent row is untouched and
  * this resolves `false`. This is the operation the send-undo toast uses.
  */
 export async function removeUnsentOutboxEntry(id: string): Promise<boolean> {
@@ -247,7 +247,7 @@ export async function flushOutbox(signal?: AbortSignal): Promise<FlushResult> {
   }
 }
 
-/** Never treat a queued/failed row as delivered — UI must read state before receipts. */
+/** Never treat a queued/failed row as delivered: UI must read state before receipts. */
 export function deliveryLabel(row: OutboxRow | undefined): string {
   if (!row) return 'Unknown';
   switch (row.state) {

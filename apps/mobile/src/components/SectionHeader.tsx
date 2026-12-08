@@ -4,7 +4,7 @@ import { useTheme } from '~/theme';
 import { AnimatedPressable, usePressScale } from './press';
 
 /**
- * Section header — the "Your Circle" / "Security & Preferences" row: a
+ * Section header: the "Your Circle" / "Security & Preferences" row: a
  * `headline-md` Outfit title on `background`, optional trailing text action
  * ("See all" in `primary`, `label-sm`) and an optional `mono-sm` subtitle.
  */

@@ -2,7 +2,7 @@
  * Welcome: the wordmark, the availability pill and the hero bento that explain
  * what HUSSH is in one glance, plus the privacy promise on the same screen
  * (Welcome + Privacy merged). No account is created and no permission is
- * requested here — the footer actions hand off to account creation and sign-in.
+ * requested here: the footer actions hand off to account creation and sign-in.
  *
  * Visual reference: docs/design/stitch/a._onboarding_welcome/code.html
  * (Tactile Bento: Sandstone ground, Paper White bento cards, Cobalt accent).
@@ -27,10 +27,10 @@ const FALLBACK_BARS = [12, 20, 32, 16, 40, 24, 16, 12] as const;
 
 /** The privacy promise, folded into Welcome (was its own STEP 2 screen). */
 const PROMISES: readonly string[] = [
-  'Audio is encrypted on this device before it is uploaded. The server moves opaque bytes only.',
-  'No address book, contact name, transcript or message content is ever sent in a push notification.',
-  'Drops expire. Expired audio objects and their metadata are deleted.',
-  'Your private keys stay in the platform keystore and never leave the device.',
+  'Encrypted on your phone. Server only sees scrambled audio.',
+  'Notifications never show names or message content.',
+  'Drops expire and get deleted.',
+  'Your keys never leave this phone.',
 ];
 
 export default function WelcomeRoute(): React.ReactElement {
@@ -221,7 +221,7 @@ export default function WelcomeRoute(): React.ReactElement {
           allowFontScaling
           style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
         >
-          Skip the chat clutter. Send private Drops, instant Pings, and timed Capsules in seconds.
+          No chats. Just voice Drops, Pings and Capsules.
         </Text>
       </View>
 
@@ -236,7 +236,7 @@ export default function WelcomeRoute(): React.ReactElement {
             What HUSSH promises
           </Text>
           <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
-            Four promises. No fine print, and no phone number required.
+          Four promises. No phone number needed.
           </Text>
         </View>
         {PROMISES.map((promise) => (
@@ -277,18 +277,6 @@ export default function WelcomeRoute(): React.ReactElement {
           onPress={() => router.push('/(onboarding)/create-account')}
         />
         <TextButton label="Sign in" onPress={() => router.push('/(onboarding)/sign-in')} />
-        <Text
-          allowFontScaling
-          style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
-        >
-          {unavailableMessage('FEATURE_TRANSCRIPTION', 'Transcript search')}
-        </Text>
-        <Text
-          allowFontScaling
-          style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
-        >
-          Widgets rollout: {stateOf('FEATURE_WIDGETS')} · Calls rollout: {stateOf('FEATURE_CALLS')}
-        </Text>
       </View>
     </ScrollView>
   );
@@ -296,7 +284,7 @@ export default function WelcomeRoute(): React.ReactElement {
 
 /* ------------------------------------------------------------------ *
  * Onboarding chrome shared by the screens that follow this one
- * (identity, sign-in, create-account) — the same pattern the root
+ * (identity, sign-in, create-account): the same pattern the root
  * layout already uses for its shared route helpers.
  * ------------------------------------------------------------------ */
 

@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 /**
  * The last person the user sent a Drop to ("remember the last target").
  * Stored with the same SecureStore pattern as the onboarding flag in
- * `app/_layout.tsx` and the token store — no new dependency, no AsyncStorage.
+ * `app/_layout.tsx` and the token store: no new dependency, no AsyncStorage.
  * Holds a user id only (never a display name or anything sensitive); the
  * caller resolves it against the loaded Circle and ignores it when that
  * person is no longer a contact.

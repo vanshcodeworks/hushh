@@ -5,7 +5,7 @@
  * (`createLocalDeviceRegistration`) and, when an account already exists on this
  * device (sign-in flow), registered to it with `registerDevice`. If
  * @hushh/crypto does not expose an adapter in this build the screen says so and
- * offers a retry — it never fakes an identity or a fingerprint.
+ * offers a retry: it never fakes an identity or a fingerprint.
  *
  * Account creation lives in `create-account.tsx`; this screen only shows the
  * identity that was generated for this device.
@@ -117,7 +117,7 @@ export default function IdentityRoute(): React.ReactElement {
           pending that adapter; no key material is generated or stored until it is.
         </Text>
         <OnboardingHeader
-          step={hasAccount ? 'STEP 2 OF 2' : 'STEP 3 OF 4'}
+          step={hasAccount ? '2 of 2' : '3 of 4'}
           onBack={() => router.back()}
         />
       </View>
@@ -138,11 +138,11 @@ export default function IdentityRoute(): React.ReactElement {
           },
         ]}
       >
-        <OnboardingHeader step="STEP 3 OF 4" onBack={() => router.back()} />
+        <OnboardingHeader step="3 of 4" onBack={() => router.back()} />
         <View style={styles.body}>
           <EmptyState
             title="no account on this device yet"
-            message="HUSSH generates an X25519 + Ed25519 identity in the platform keystore while creating your account. Only public material is ever uploaded."
+            message="Setting up your encrypted identity on this phone."
             actionLabel="create your HUSSH"
             onAction={() => router.push('/(onboarding)/create-account')}
             secondaryActionLabel="sign in"
@@ -165,11 +165,11 @@ export default function IdentityRoute(): React.ReactElement {
           },
         ]}
       >
-        <OnboardingHeader step="STEP 2 OF 2" onBack={() => router.back()} />
+        <OnboardingHeader step="2 of 2" onBack={() => router.back()} />
         <View style={styles.body}>
           <EmptyState
             title="no device identity yet"
-            message="HUSSH generates an X25519 + Ed25519 identity in the platform keystore. Only public material is ever uploaded."
+            message="Setting up your encrypted identity on this phone."
             actionLabel="create device identity"
             onAction={() => {
               void createIdentity();
@@ -192,7 +192,7 @@ export default function IdentityRoute(): React.ReactElement {
       ]}
     >
       <OnboardingHeader
-        step={hasAccount ? 'STEP 2 OF 2' : 'STEP 3 OF 4'}
+        step={hasAccount ? '2 of 2' : '3 of 4'}
         onBack={() => router.back()}
       />
 
@@ -209,8 +209,7 @@ export default function IdentityRoute(): React.ReactElement {
             allowFontScaling
             style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
           >
-            This fingerprint is what other people compare during Trust Check. It never changes unless
-            you reinstall or a new device is added.
+            Friends compare this in Trust Check. It stays the same.
           </Text>
         </View>
 
@@ -257,8 +256,7 @@ export default function IdentityRoute(): React.ReactElement {
           allowFontScaling
           style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
         >
-          This identity is registered to your account on this device. Compare it out of band before you
-          trust a new device.
+          Saved to your account, on this device only.
         </Text>
       </View>
 

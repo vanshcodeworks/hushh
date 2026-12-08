@@ -31,7 +31,7 @@ export function routeForNotification(data: unknown, actionIdentifier?: string | 
 
   if (actionIdentifier === NOTIFICATION_ACTION_IDS.replyWithVoice && (kind === 'drop' || kind === 'ping')) {
     // Conversation resolves a Drop id to its peer and ?record=1 primes the
-    // recorder — the same convention as the widget reply deep link.
+    // recorder: the same convention as the widget reply deep link.
     return id ? `/conversation/${id}?record=1` : '/(main)/drops';
   }
   if (actionIdentifier === NOTIFICATION_ACTION_IDS.callBack && kind === 'call') {
@@ -57,9 +57,9 @@ export function routeForNotification(data: unknown, actionIdentifier?: string | 
 /**
  * Dedupe key for notification responses. The same notification can be
  * delivered as a cold-start last response *and* a live listener event, and a
- * quick-action tap is a distinct response for the same notification id — so
+ * quick-action tap is a distinct response for the same notification id: so
  * the action is part of the identity.
  */
 export function notificationResponseKey(identifier: string, actionIdentifier?: string | null): string {
-  return `${identifier}::${actionIdentifier ?? ''}`;
+  return `${identifier}:${actionIdentifier ?? ''}`;
 }

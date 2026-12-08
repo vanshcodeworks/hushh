@@ -350,7 +350,7 @@ export default function RoomRoute(): React.ReactElement {
         });
         setNotice(
           outcome.queued
-            ? `Room Drop queued on this device — ${outcome.label}.`
+            ? `Room Drop queued on this device: ${outcome.label}.`
             : `Room Drop ${outcome.label.toLowerCase()}${replyTarget ? ` as a reply to ${memberName(replyTarget.senderId)}` : ''}.`,
         );
         setReplyTarget(null);
@@ -618,10 +618,6 @@ export default function RoomRoute(): React.ReactElement {
             </View>
           )}
 
-          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-            No live audio in rooms yet — group calls stay disabled (FEATURE_GROUP_CALLS: {stateOf('FEATURE_GROUP_CALLS')}).
-          </Text>
-
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm }}>
             <Mark
               name={current.encryptionReady ? 'shield-check' : 'lock'}
@@ -631,7 +627,7 @@ export default function RoomRoute(): React.ReactElement {
             <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant, flex: 1 }}>
               {current.encryptionReady
                 ? 'This room reports group encryption as ready. Drops stay encrypted to each member.'
-                : 'Group end-to-end encryption is not enabled in this build, so a room is a shared list, not a shared key. Drops are encrypted to individual recipients.'}
+                : 'Drops here are encrypted per person, not per room.'}
             </Text>
           </View>
 
@@ -836,8 +832,7 @@ export default function RoomRoute(): React.ReactElement {
         )}
 
         <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-          Leaving a room keeps its Drops on the server until they expire. Rollout state for FEATURE_PRIVATE_ROOMS:{' '}
-          {stateOf('FEATURE_PRIVATE_ROOMS')}.
+          Left rooms keep Drops until they expire.
         </Text>
       </ScrollView>
 

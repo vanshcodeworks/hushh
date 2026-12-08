@@ -2,7 +2,7 @@
  * Contact card: the real Trust Check state, the safety number, a real encrypted
  * call, favourites, local notes, block and delete.
  *
- * Visual system: "Tactile Bento" — see
+ * Visual system: "Tactile Bento": see
  * docs/design/stitch/q._profile_security_center/code.html and
  * docs/design/stitch/hushh_design_system.md.
  */
@@ -555,7 +555,7 @@ export default function ContactRoute(): React.ReactElement {
           text={
             notice ??
             (contact.fingerprintChanged
-              ? 'Identity changed. This contact’s key fingerprint is different from the one you verified — compare the safety number before sending anything.'
+              ? 'Identity changed. Different key than you verified. Compare the safety number first.'
               : contact.verified
                 ? ''
                 : 'This identity is encrypted but not yet verified. Compare the safety number or scan their QR code.')
@@ -571,7 +571,7 @@ export default function ContactRoute(): React.ReactElement {
             mean nobody is listening in; a changed fingerprint means the key is not the one you compared.
           </Text>
           <Text allowFontScaling selectable style={{ ...theme.typography['mono-md'], color: theme.colors.primary }}>
-            {safety ?? 'unavailable — both fingerprints are needed'}
+            {safety ?? 'unavailable: both fingerprints are needed'}
           </Text>
           <Text allowFontScaling selectable style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             their fingerprint: {contact.fingerprint ?? 'unknown'}
@@ -592,7 +592,7 @@ export default function ContactRoute(): React.ReactElement {
             onPress={() =>
               void run(async () => {
                 if (!isEnabled('FEATURE_CALLS')) {
-                  setNotice('Calls are not available yet. Rollout state for FEATURE_CALLS is off.');
+                  setNotice("Calls aren't live yet.");
                   return;
                 }
                 const call = await startCall({ calleeId: contact.userId });
@@ -657,7 +657,7 @@ export default function ContactRoute(): React.ReactElement {
           <SectionHeading title="Local note" />
           <TextInput
             accessibilityLabel="local note"
-            placeholder="note to self — never leaves this device"
+            placeholder="note to self: never leaves this device"
             placeholderTextColor={theme.colors.outline}
             multiline
             value={notes}
@@ -684,9 +684,6 @@ export default function ContactRoute(): React.ReactElement {
           flex
         />
 
-        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-          calls rollout: {stateOf('FEATURE_CALLS')} · drops rollout: {stateOf('FEATURE_VOICE_DROPS')}
-        </Text>
       </ScrollView>
     </View>
   );

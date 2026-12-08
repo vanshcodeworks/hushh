@@ -5,7 +5,7 @@
  * Registration is real: the local device identity is generated through the
  * crypto adapter (`createLocalDeviceRegistration`) and the account is created
  * with it in one request. If @hushh/crypto does not expose an adapter in this
- * build the screen says so and offers a retry — it never fakes an identity or
+ * build the screen says so and offers a retry: it never fakes an identity or
  * an account.
  *
  * Visual reference: docs/design/stitch/c._onboarding_username_profile/code.html
@@ -156,10 +156,9 @@ export default function CreateAccountRoute(): React.ReactElement {
           allowFontScaling
           style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
         >
-          The crypto adapter in @hushh/crypto is not exposed by this build. Account creation is pending
-          that adapter; no key material is generated or stored until it is.
+          Encryption isn't ready in this build yet. Nothing was saved.
         </Text>
-        <OnboardingHeader step="STEP 2 OF 4" onBack={() => router.back()} />
+        <OnboardingHeader step="2 of 4" onBack={() => router.back()} />
       </View>
     );
   }
@@ -219,7 +218,7 @@ export default function CreateAccountRoute(): React.ReactElement {
         flexGrow: 1,
       }}
     >
-      <OnboardingHeader step="STEP 2 OF 4" onBack={() => router.back()} />
+      <OnboardingHeader step="2 of 4" onBack={() => router.back()} />
 
       <View style={[styles.body, { gap: theme.spacing.xl }]}>
         <View style={{ gap: theme.spacing.xs }}>
@@ -228,13 +227,13 @@ export default function CreateAccountRoute(): React.ReactElement {
             accessibilityRole="header"
             style={{ ...theme.typography['headline-lg'], color: theme.colors.onBackground }}
           >
-            Claim your voice handle
+            Pick your handle
           </Text>
           <Text
             allowFontScaling
             style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
           >
-            Friends find you by username—no phone number required.
+            Friends find you by username, no phone number required.
           </Text>
         </View>
 
@@ -310,7 +309,7 @@ export default function CreateAccountRoute(): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
-  // NOTE: no justifyContent here — ScrollView child-layout props must go
+  // NOTE: no justifyContent here: ScrollView child-layout props must go
   // through contentContainerStyle (RN invariant). Centering happens via
   // styles.body below (flex:1 + justifyContent) inside the content.
   wrap: {

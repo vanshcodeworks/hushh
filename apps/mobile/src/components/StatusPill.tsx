@@ -3,11 +3,11 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { useTheme } from '~/theme';
 
 /**
- * Status pill — the "Listening" / "Encrypted · Trust Checked" affordance. A
+ * Status pill: the "Listening" / "Encrypted · Trust Checked" affordance. A
  * rounded-full capsule with an optional leading dot or icon and a status tint.
  * The default reads the Home/Live pill (`surface` chip + `outlineVariant`
  * hairline + a `success` dot, `label-sm`); `filled` renders the solid variant
- * ("Protected" on `success`). No icon font — pair with an <IconGlyph>.
+ * ("Protected" on `success`). No icon font: pair with an <IconGlyph>.
  */
 export type StatusTone = 'success' | 'error' | 'primary' | 'neutral' | 'secondary';
 

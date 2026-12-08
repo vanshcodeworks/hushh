@@ -1,5 +1,5 @@
 /**
- * Drops inbox — HUSSH "Tactile Bento".
+ * Drops inbox: HUSSH "Tactile Bento".
  *
  * Source: docs/design/stitch/e._drops_voice_inbox/code.html. Sandstone Cream
  * background, Paper White bento cards with a 1px outline-variant hairline, Cobalt
@@ -594,7 +594,7 @@ function IncomingDropCard({
 /**
  * A played Drop, a sent Drop or an outbox row: the compact bento row. The
  * trailing circle is a real play control whenever the audio can actually be
- * decrypted on this device — never a button that pretends.
+ * decrypted on this device: never a button that pretends.
  */
 function CompactDropCard({
   message,
@@ -808,7 +808,7 @@ function OutboxDropCard({
 /**
  * Honestly missed: an INCOMING call that rang out (`status: 'missed'`, or it
  * ended on timeout/busy before ever connecting). Outgoing unanswered calls
- * are never labelled missed — the caller knows they called.
+ * are never labelled missed: the caller knows they called.
  */
 function isMissedCall(call: Call): boolean {
   if (call.direction !== 'incoming') return false;
@@ -924,7 +924,7 @@ export default function DropsRoute(): React.ReactElement {
     [messages, myId],
   );
 
-  /** The header mic opens a conversation primed to record — a real recorder. */
+  /** The header mic opens a conversation primed to record: a real recorder. */
   const startNewDrop = useCallback(() => {
     const peers = (contacts.data ?? []).filter((contact) => !contact.isBlocked);
     const recent = [...items]
@@ -933,7 +933,7 @@ export default function DropsRoute(): React.ReactElement {
       .find((peer) => peer && !peer.isBlocked);
     const target = recent ?? peers[0];
     if (!target) {
-      setNotice('Add someone to your Circle first — a Drop needs a recipient.');
+      setNotice('Add someone to your Circle first: a Drop needs a recipient.');
       return;
     }
     void rememberLastTarget(target.userId);
@@ -948,7 +948,7 @@ export default function DropsRoute(): React.ReactElement {
   const callBack = useCallback(
     async (call: Call): Promise<void> => {
       if (!isEnabled('FEATURE_CALLS')) {
-        setNotice('Calls are not available yet. Rollout state for FEATURE_CALLS is off.');
+        setNotice("Calls aren't live yet.");
         return;
       }
       setCallingId(call.id);
@@ -1147,7 +1147,7 @@ export default function DropsRoute(): React.ReactElement {
             <Icon name={offline ? 'wifi-off' : 'alert'} color={theme.colors.error} size={16} />
             <Text allowFontScaling style={{ ...theme.typography['label-sm'], flex: 1, color: theme.colors.onSurface }}>
               {offline
-                ? 'You are offline. Only locally queued Drops are shown — they send themselves when you reconnect.'
+                ? 'You are offline. Only locally queued Drops are shown: they send themselves when you reconnect.'
                 : (failure ?? '')}
             </Text>
             <Pressable

@@ -1,5 +1,5 @@
 /**
- * Widget bridge — the only place the app talks to expo-widgets.
+ * Widget bridge: the only place the app talks to expo-widgets.
  *
  * Two directions:
  *
@@ -37,7 +37,7 @@
  * Reliability: every expo-widgets call is wrapped in try/catch. Widgets are an optional
  * surface (the user may not have placed one, the native module may be missing in an Expo Go
  * style runtime, the platform may be iOS/web), and a widget failure must never take down the
- * app. `updateSnapshot` returning without throwing is not a promise of a rendered widget —
+ * app. `updateSnapshot` returning without throwing is not a promise of a rendered widget , 
  * the launcher decides when it redraws.
  */
 
@@ -111,7 +111,7 @@ function nativeWidgetsAvailable(): boolean {
 }
 
 /**
- * Map a `target` to a deep link — see `./logic` for the mapping itself
+ * Map a `target` to a deep link: see `./logic` for the mapping itself
  * (including `presence:cycle`, which intentionally has no link: it is an
  * in-process `updateMe` call, not navigation).
  */
@@ -175,7 +175,7 @@ export function updateFavourites(contacts: FavouriteWidgetContact[]): void {
  * Presence: own display name / status / availability.
  *
  * Android limitation, honestly: expo-widgets buttons are broadcasts to the
- * widget provider — there is no direct intent/URL the widget can fire. The
+ * widget provider: there is no direct intent/URL the widget can fire. The
  * `presence:cycle` tap only reaches JS (and therefore `updateMe`) while the
  * app process is alive; a killed app loses the tap instead of pretending the
  * availability changed. The widget never flips its own label locally.

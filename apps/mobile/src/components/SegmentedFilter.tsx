@@ -4,7 +4,7 @@ import { useTheme } from '~/theme';
 import { AnimatedPressable, usePressScale } from './press';
 
 /**
- * Segmented filter — the "All / Received / Sent / Unread" tablist. A rounded-full
+ * Segmented filter: the "All / Received / Sent / Unread" tablist. A rounded-full
  * `surface` track with a `outlineVariant` hairline; the active tab fills with
  * `primary` and `onPrimary` text (`label-sm`). Every tab keeps a >=44px target.
  */

@@ -4,7 +4,7 @@
  * blocked list and account deletion. Every destructive action requires the
  * documented phrase to be typed before the confirmation dialog can confirm.
  *
- * Visual system: "Tactile Bento" — see
+ * Visual system: "Tactile Bento": see
  * docs/design/stitch/q._profile_security_center/code.html.
  */
 import React, { useEffect, useMemo, useState } from 'react';
@@ -736,7 +736,7 @@ export default function SecurityRoute(): React.ReactElement {
                         selectable
                         style={{ ...theme.typography['mono-md'], color: theme.colors.primary }}
                       >
-                        {codes[contact.id] ?? 'code unavailable — the crypto adapter is not exposed in this build'}
+                        {codes[contact.id] ?? 'code unavailable: the crypto adapter is not exposed in this build'}
                       </Text>
                     </View>
                   </View>
@@ -820,7 +820,7 @@ export default function SecurityRoute(): React.ReactElement {
                   icon="alert"
                   iconTone="danger"
                   title={contact.displayName}
-                  hint="identity changed — compare the safety number again before sending anything"
+                  hint="identity changed: compare the safety number again before sending anything"
                   mono={contact.fingerprint ?? 'no fingerprint stored'}
                   borderColor={theme.colors.error}
                   onPress={() => router.push(`/contacts/${contact.id}`)}
@@ -888,7 +888,7 @@ export default function SecurityRoute(): React.ReactElement {
                 trailing="none"
               />
               <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-                transcription: {stateOf('FEATURE_TRANSCRIPTION')} — Transcription is not available yet.
+                Transcription isn't live yet.
               </Text>
             </View>
           )}
@@ -930,7 +930,7 @@ export default function SecurityRoute(): React.ReactElement {
           <SectionHeading title="Account" />
           <Row
             title="multi-device"
-            mono={`rollout state: ${stateOf('FEATURE_MULTIDEVICE')}`}
+            mono="soon"
             icon="widget"
             trailing="none"
           />

@@ -31,7 +31,7 @@ export interface RecorderColumnProps {
  * The one bottom thumb-zone recorder column: fixed-width timer/waveform pill,
  * the big hold-to-record button flanked by Cancel / Send while live, and
  * clearance above the bottom safe-area inset so nothing hides under the
- * gesture bar. Locking is long-press (see VoiceButton) — there is no
+ * gesture bar. Locking is long-press (see VoiceButton): there is no
  * slide-up gesture: the press stack is Pressable-based with no pan tracking,
  * and adding a competing pan responder risks firing release-to-send early
  * on Android.

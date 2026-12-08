@@ -98,7 +98,7 @@ function ThreadBubble({
   unread: boolean;
   /** Deep-linked target (`?dropId=` / widget & notification Play): ring it. */
   highlighted?: boolean;
-  /** Play once on mount — only ever set together with `highlighted`. */
+  /** Play once on mount: only ever set together with `highlighted`. */
   autoplay?: boolean;
   preferredFingerprint?: string;
   onMarkRead: () => void;
@@ -219,7 +219,7 @@ function ThreadBubble({
 
 /**
  * A Drop still in the local outbox, shown in-thread with its TRUE queue state
- * (`deliveryLabel`) — never as sent. Failed rows get an inline Retry that
+ * (`deliveryLabel`): never as sent. Failed rows get an inline Retry that
  * flushes the outbox.
  */
 function UnsentBubble({
@@ -488,7 +488,7 @@ export default function ConversationRoute(): React.ReactElement {
       await Audio.setAudioModeAsync({ allowsRecording: false });
       await flushOutbox();
       // Remember the target for the home mic, and offer undo only while the
-      // row is genuinely unsent — a sent row has left this device's control.
+      // row is genuinely unsent: a sent row has left this device's control.
       void rememberLastTarget(peer.userId);
       const after = await getOutboxEntry(row.id).catch(() => undefined);
       if (after && after.state !== 'sent') {
@@ -503,7 +503,7 @@ export default function ConversationRoute(): React.ReactElement {
       await Audio.setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setVoiceState('idle');
       setNotice(
-        `${errorMessage(cause)} — encryption of the captured audio is unavailable in this build, so nothing was sent.`,
+        `${errorMessage(cause)} Nothing was sent.`,
       );
     } finally {
       setSending(false);
@@ -535,7 +535,7 @@ export default function ConversationRoute(): React.ReactElement {
         messages.reload();
         setNotice(
           removed
-            ? 'Undone — that Drop was still queued on this device and nothing was sent.'
+            ? 'Undone: that Drop was still queued on this device and nothing was sent.'
             : 'That Drop had already been sent, so it could not be undone.',
         );
       })
@@ -563,7 +563,7 @@ export default function ConversationRoute(): React.ReactElement {
             {peer?.displayName ?? 'resolving…'}
           </Text>
           <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-            {peer ? (peer.fingerprintChanged ? 'identity changed — verify again' : '@' + peer.username) : ' '}
+            {peer ? (peer.fingerprintChanged ? 'identity changed: verify again' : '@' + peer.username) : ' '}
           </Text>
         </View>
         <EncryptedBadge verified={peer?.verified ?? false} />

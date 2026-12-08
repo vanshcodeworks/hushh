@@ -16,7 +16,7 @@ export interface HomeState {
 }
 
 /**
- * Home-screen data. Every failure surfaces an error state — the UI never shows
+ * Home-screen data. Every failure surfaces an error state: the UI never shows
  * fabricated contacts.
  */
 export function useHome(): HomeState {

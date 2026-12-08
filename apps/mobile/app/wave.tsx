@@ -8,7 +8,7 @@
  * disables the recorder while offline instead of accepting a recording that
  * could never be delivered.
  *
- * Visual system: "Tactile Bento" — see
+ * Visual system: "Tactile Bento": see
  * docs/design/stitch/l._wave_voice_statuses/code.html.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -387,7 +387,7 @@ function formatDuration(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-/** `18h`, `21h`, `4d` — the expiry chip copy in the Stitch spec. */
+/** `18h`, `21h`, `4d`: the expiry chip copy in the Stitch spec. */
 function expiryLabel(target: number, now: number): string {
   const remaining = target - now;
   if (remaining <= 0) return 'expired';
@@ -407,17 +407,17 @@ interface Notice {
 /**
  * Honest failure copy for a post. A schema mismatch on the *response* happens
  * after the server has already stored the Wave, so it must never be reported as
- * "nothing was posted" — it is reported as "posted, but unreadable here".
+ * "nothing was posted": it is reported as "posted, but unreadable here".
  */
 function postFailureNotice(cause: unknown): Notice {
   const message = errorMessage(cause);
   if (/Unexpected server response|INVALID_RESPONSE/i.test(message)) {
     return {
-      text: `${message} — the server may already have accepted this Wave even though this build cannot read its reply. Use "reload" to check the list.`,
+      text: `${message}: the server may already have accepted this Wave even though this build cannot read its reply. Use "reload" to check the list.`,
       tone: 'warn',
     };
   }
-  return { text: `${message} — nothing was posted.`, tone: 'warn' };
+  return { text: `${message}: nothing was posted.`, tone: 'warn' };
 }
 
 /* ------------------------------------------------------------------ *
@@ -499,7 +499,7 @@ export default function WaveRoute(): React.ReactElement {
           setNotice(postFailureNotice(cause));
         }
       } catch (cause) {
-        setNotice({ text: `${errorMessage(cause)} — nothing was uploaded or posted.`, tone: 'warn' });
+        setNotice({ text: `${errorMessage(cause)}: nothing was uploaded or posted.`, tone: 'warn' });
       } finally {
         setPosting(false);
       }
@@ -578,10 +578,6 @@ export default function WaveRoute(): React.ReactElement {
 
         <Banner text={noticeText} tone={noticeTone} />
 
-        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-          rollout state: {stateOf('FEATURE_WAVE')}
-        </Text>
-
         {/* ---- Availability ---- */}
         <View
           style={{
@@ -598,8 +594,8 @@ export default function WaveRoute(): React.ReactElement {
           </Text>
           <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
             {online
-              ? 'Pick the contacts a wave is for, then record it. The audio is encrypted on this device for their devices and uploaded as ciphertext; only accepted contacts can be chosen. Waves disappear on their own — 24 hours by default.'
-              : 'You are offline. A Wave is created by the server at the moment you post it and there is no offline queue for it, so recording here is disabled until you are back online. Pings and Drops still queue locally.'}
+              ? 'Pick people, record, post. Waves vanish in 24 hours.'
+              : "You're offline. Waves need network. Pings and Drops still queue."}
           </Text>
           {!cryptoReady ? (
             <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.error }}>
@@ -698,8 +694,7 @@ export default function WaveRoute(): React.ReactElement {
             </Text>
 
             <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-              Record {Math.round(WAVE_MIN_MS / 1000)}–{Math.round(WAVE_MAX_MS / 1000)} seconds. The recording is
-              encrypted for the selected contacts' devices before anything is uploaded.
+              Record {Math.round(WAVE_MIN_MS / 1000)}-{Math.round(WAVE_MAX_MS / 1000)} seconds. Encrypted on device.
             </Text>
 
             {recorder.micBlocked ? (
@@ -718,7 +713,7 @@ export default function WaveRoute(): React.ReactElement {
                   fireHaptic('medium');
                   if (selected.length === 0) {
                     setNotice({
-                      text: 'Choose at least one contact first — a wave encrypted for nobody cannot be posted.',
+                      text: 'Choose at least one contact first: a wave encrypted for nobody cannot be posted.',
                       tone: 'warn',
                     });
                     return;

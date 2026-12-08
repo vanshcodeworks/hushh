@@ -43,7 +43,7 @@ export function configureNotifications(): void {
  *   happens here on every app launch, and a device token can only exist
  *   after a launch, so in practice the category predates the first push.
  * - Tapping an action foregrounds the app (`opensAppToForeground`) and is
- *   delivered as a notification response — handled in `_layout.tsx` via
+ *   delivered as a notification response: handled in `_layout.tsx` via
  *   `routeForNotification`. Recording/calling still happen in the app after
  *   that tap; the notification itself does no audio work.
  * - Failures are swallowed: a device where categories are unavailable simply
