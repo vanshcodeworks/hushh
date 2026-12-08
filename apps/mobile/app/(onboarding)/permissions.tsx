@@ -4,7 +4,7 @@
  * the affected features report the reason when used.
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Audio from 'expo-audio';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -71,7 +71,11 @@ export default function PermissionsRoute(): React.ReactElement {
   };
 
   if (!fontsReady) {
-    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
   }
 
   return (

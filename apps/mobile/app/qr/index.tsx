@@ -456,7 +456,7 @@ export default function QrRoute(): React.ReactElement {
           tone="primary"
           leading="qr"
           accessibilityLabel="scan someone else's QR code"
-          onPress={() => router.push('/scan/index')}
+          onPress={() => router.push('/scan')}
         />
       </ScrollView>
     </View>

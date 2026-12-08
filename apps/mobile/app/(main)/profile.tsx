@@ -400,13 +400,13 @@ export default function ProfileRoute(): React.ReactElement {
       icon: 'shield-check',
       title: 'Security Centre',
       hint: 'devices, sessions, verified identities, blocked list',
-      onPress: () => router.push('/security/index'),
+      onPress: () => router.push('/security'),
     },
     {
       icon: 'settings',
       title: 'Settings',
       hint: 'appearance, notifications, audio, privacy, storage',
-      onPress: () => router.push('/settings/index'),
+      onPress: () => router.push('/settings'),
     },
     {
       icon: 'bell',
@@ -418,13 +418,13 @@ export default function ProfileRoute(): React.ReactElement {
       icon: 'qr',
       title: 'My invite QR',
       hint: 'let someone add you with Trust Check',
-      onPress: () => router.push('/qr/index'),
+      onPress: () => router.push('/qr'),
     },
     {
       icon: 'qr',
       title: 'Scan a QR code',
       hint: 'verify a contact identity in person',
-      onPress: () => router.push('/scan/index'),
+      onPress: () => router.push('/scan'),
     },
   ];
 
@@ -491,13 +491,13 @@ export default function ProfileRoute(): React.ReactElement {
                 label="Show as QR"
                 tone="primary"
                 accessibilityLabel="show your identity as a QR code for Trust Check"
-                onPress={() => router.push('/qr/index')}
+                onPress={() => router.push('/qr')}
                 minHeight={44}
               />
               <Pill
                 label="Scan"
                 accessibilityLabel="scan someone else's QR code"
-                onPress={() => router.push('/scan/index')}
+                onPress={() => router.push('/scan')}
                 minHeight={44}
               />
             </View>
@@ -558,7 +558,7 @@ export default function ProfileRoute(): React.ReactElement {
               <Pill
                 label="Scan a QR code"
                 accessibilityLabel="scan a QR code to verify an identity"
-                onPress={() => router.push('/scan/index')}
+                onPress={() => router.push('/scan')}
               />
             </View>
           ) : (
@@ -633,7 +633,7 @@ export default function ProfileRoute(): React.ReactElement {
               title="no devices registered"
               message="Register this device from the Security Centre to receive calls and notifications."
               actionLabel="open security centre"
-              onAction={() => router.push('/security/index')}
+              onAction={() => router.push('/security')}
             />
           ) : (
             <View style={{ gap: theme.spacing.sm }}>
@@ -646,7 +646,7 @@ export default function ProfileRoute(): React.ReactElement {
                   hint={`${device.platform} · ${device.fingerprint}`}
                   value={device.revokedAt ? 'revoked' : device.verified ? 'verified' : 'unverified'}
                   trailing="none"
-                  onPress={() => router.push('/security/index')}
+                  onPress={() => router.push('/security')}
                 />
               ))}
             </View>

@@ -696,7 +696,7 @@ export default function SecurityRoute(): React.ReactElement {
               title="nothing verified"
               message="Compare a safety number in person, or scan their invite QR, to verify an identity."
               actionLabel="scan a QR code"
-              onAction={() => router.push('/scan/index')}
+              onAction={() => router.push('/scan')}
             />
           ) : (
             <View style={{ gap: theme.spacing.sm }}>

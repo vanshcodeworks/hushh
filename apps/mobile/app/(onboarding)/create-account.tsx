@@ -11,7 +11,7 @@
  * Visual reference: docs/design/stitch/c._onboarding_username_profile/code.html
  */
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorState, LoadingSkeleton } from '~/components';
@@ -93,7 +93,11 @@ export default function CreateAccountRoute(): React.ReactElement {
   };
 
   if (!fontsReady) {
-    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
   }
 
   if (busy) {
@@ -104,6 +108,8 @@ export default function CreateAccountRoute(): React.ReactElement {
           {
             backgroundColor: theme.colors.background,
             paddingTop: insets.top + theme.spacing['3xl'],
+            paddingHorizontal: theme.spacing.pageMargin,
+            gap: theme.spacing.md,
           },
         ]}
       >
@@ -132,6 +138,8 @@ export default function CreateAccountRoute(): React.ReactElement {
           {
             backgroundColor: theme.colors.background,
             paddingTop: insets.top + theme.spacing['3xl'],
+            paddingHorizontal: theme.spacing.pageMargin,
+            gap: theme.spacing.md,
           },
         ]}
       >

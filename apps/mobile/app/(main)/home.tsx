@@ -8,6 +8,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Pressable,
@@ -138,7 +139,11 @@ export default function HomeRoute(): React.ReactElement {
   const tabBarHeight = theme.touch.minTarget + theme.spacing.md * 2;
 
   if (!fontsReady) {
-    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
   }
 
   if (loading) {
@@ -227,7 +232,7 @@ export default function HomeRoute(): React.ReactElement {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="profile and security"
-            onPress={() => router.push('/security/index')}
+            onPress={() => router.push('/security')}
             style={[
               styles.avatarRing,
               {
@@ -457,9 +462,9 @@ export default function HomeRoute(): React.ReactElement {
               title="no conversations yet"
               message="Add a contact with a QR code or a username, then send your first Drop."
               actionLabel="scan a QR code"
-              onAction={() => router.push('/scan/index')}
+              onAction={() => router.push('/scan')}
               secondaryActionLabel="show your invite QR"
-              onSecondaryAction={() => router.push('/qr/index')}
+              onSecondaryAction={() => router.push('/qr')}
             />
           ) : (
             recent.map((contact) => (

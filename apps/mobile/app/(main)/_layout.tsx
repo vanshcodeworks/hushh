@@ -7,9 +7,14 @@
  * outline-variant hairline on top, outline icons (never filled glyphs) in
  * onSurfaceVariant when inactive and primary when active, the active item
  * carried by a surfaceElevated pill, and exact label-sm labels.
+ *
+ * Icon + label use the standard tabBarIcon/tabBarLabel slots (a custom
+ * tabBarLabel embedding its own icon+text double-renders and overflows the
+ * bar — seen on device as placeholder boxes with clipped labels). The pill
+ * treatment lives in tabBarButton instead.
  */
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '~/design';
@@ -28,8 +33,20 @@ export default function MainLayout(): React.ReactElement {
   const insets = useSafeAreaInsets();
 
   if (!fontsReady) {
-    // Text must never flash in a fallback font: paint the ground and wait.
-    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+    // Text must never flash in a fallback font: paint the ground, show a
+    // spinner (no text), and wait for the design fonts.
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: theme.colors.background,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
   }
 
   return (
@@ -39,17 +56,39 @@ export default function MainLayout(): React.ReactElement {
         tabBarActiveTintColor: theme.colors.primary,
         tabBarInactiveTintColor: theme.colors.onSurfaceVariant,
         tabBarLabelStyle: { ...theme.typography['label-sm'] },
+        tabBarIconStyle: { marginBottom: 2 },
         tabBarItemStyle: { padding: 0 },
         tabBarStyle: {
           backgroundColor: theme.colors.surface,
           borderTopColor: theme.colors.outlineVariant,
           borderTopWidth: 1,
           elevation: 0,
-          height: theme.touch.minTarget + theme.spacing.md * 2 + insets.bottom,
-          paddingTop: theme.spacing.md,
-          paddingBottom: theme.spacing.md,
-          paddingHorizontal: theme.spacing.xl,
+          height: 64 + insets.bottom,
+          paddingBottom: insets.bottom,
+          paddingTop: theme.spacing.sm,
+          paddingHorizontal: theme.spacing.lg,
         },
+        tabBarButton: ({ children, onPress, accessibilityState, disabled }) => (
+          <Pressable
+            onPress={onPress}
+            disabled={disabled}
+            accessibilityState={accessibilityState}
+            style={({ pressed }) => [
+              styles.tabButton,
+              {
+                height: theme.touch.minTarget,
+                paddingHorizontal: theme.spacing.lg,
+                borderRadius: theme.radius.full,
+                backgroundColor: accessibilityState?.selected
+                  ? theme.colors.surfaceElevated
+                  : 'transparent',
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            {children}
+          </Pressable>
+        ),
         sceneStyle: { backgroundColor: theme.colors.background },
       }}
     >
@@ -59,34 +98,13 @@ export default function MainLayout(): React.ReactElement {
           name={tab.name}
           options={{
             title: tab.title,
-            tabBarLabel: ({ focused }) => (
-              <View
-                style={[
-                  styles.item,
-                  {
-                    gap: theme.spacing.xs,
-                    height: theme.touch.minTarget,
-                    paddingHorizontal: theme.spacing.lg,
-                    borderRadius: theme.radius.full,
-                    backgroundColor: focused ? theme.colors.surfaceElevated : 'transparent',
-                  },
-                ]}
-              >
-                <Icon
-                  name={tab.icon}
-                  color={focused ? theme.colors.primary : theme.colors.onSurfaceVariant}
-                  size={24}
-                />
-                <Text
-                  allowFontScaling
-                  style={{
-                    ...theme.typography['label-sm'],
-                    color: focused ? theme.colors.primary : theme.colors.onSurfaceVariant,
-                  }}
-                >
-                  {tab.title}
-                </Text>
-              </View>
+            tabBarLabel: tab.title,
+            tabBarIcon: ({ focused }) => (
+              <Icon
+                name={tab.icon}
+                color={focused ? theme.colors.primary : theme.colors.onSurfaceVariant}
+                size={24}
+              />
             ),
           }}
         />
@@ -96,8 +114,8 @@ export default function MainLayout(): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
-  item: {
-    flexDirection: 'row',
+  tabButton: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },

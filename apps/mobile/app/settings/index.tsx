@@ -454,17 +454,17 @@ export default function SettingsRoute(): React.ReactElement {
             icon="shield-check"
             label="privacy settings"
             hint="read receipts, last seen, discovery"
-            onPress={() => router.push('/security/index')}
+            onPress={() => router.push('/security')}
           />
           <Row
             icon="widget"
             label="devices and sessions"
-            onPress={() => router.push('/security/index')}
+            onPress={() => router.push('/security')}
           />
           <Row
             icon="close"
             label="blocked list"
-            onPress={() => router.push('/security/index')}
+            onPress={() => router.push('/security')}
           />
           <Row
             icon="settings"
@@ -484,7 +484,7 @@ export default function SettingsRoute(): React.ReactElement {
             icon="qr"
             label="camera (QR Trust Check)"
             value={cameraStatus}
-            onPress={() => router.push('/scan/index')}
+            onPress={() => router.push('/scan')}
           />
           <Row
             icon="bell"
@@ -543,7 +543,7 @@ export default function SettingsRoute(): React.ReactElement {
             label="delete account"
             tone="danger"
             hint="requires typing the confirmation phrase"
-            onPress={() => router.push('/security/index')}
+            onPress={() => router.push('/security')}
           />
           <Row
             icon="close"

@@ -532,12 +532,12 @@ export default function CircleRoute(): React.ReactElement {
               label="Invite"
               leading="qr"
               accessibilityLabel="show your invite QR code"
-              onPress={() => router.push('/qr/index')}
+              onPress={() => router.push('/qr')}
             />
             <Pill
               label="Scan"
               accessibilityLabel="scan a contact QR code"
-              onPress={() => router.push('/scan/index')}
+              onPress={() => router.push('/scan')}
             />
           </View>
         </View>
@@ -789,7 +789,7 @@ export default function CircleRoute(): React.ReactElement {
                       : 'Add someone by scanning their invite QR code, or by username from their contact card.'
                 }
                 actionLabel={query ? 'clear search' : 'scan a QR code'}
-                onAction={() => (query ? setQuery('') : router.push('/scan/index'))}
+                onAction={() => (query ? setQuery('') : router.push('/scan'))}
               />
             ) : (
               <View style={{ gap: theme.spacing.sm }}>

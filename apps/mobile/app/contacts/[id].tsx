@@ -614,7 +614,7 @@ export default function ContactRoute(): React.ReactElement {
             label="Verify with QR"
             accessibilityLabel={`verify ${contact.displayName} by scanning their QR code`}
             disabled={busy}
-            onPress={() => router.push(`/scan/index?contact=${encodeURIComponent(contact.id)}`)}
+            onPress={() => router.push(`/scan?contact=${encodeURIComponent(contact.id)}`)}
             flex
           />
           <Pill
