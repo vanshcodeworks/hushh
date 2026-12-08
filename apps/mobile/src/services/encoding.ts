@@ -1,4 +1,5 @@
 /** Byte/base64 helpers that work in Hermes (no Buffer / btoa dependency). */
+import { sha256 } from '@noble/hashes/sha2.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -65,11 +66,11 @@ export function concatBytes(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-/** SHA-256 is only available where WebCrypto exists; never fall back to a fake digest. */
+/**
+ * SHA-256 via @noble/hashes (pure JS). Hermes has no WebCrypto `subtle`,
+ * so the previous subtle-only implementation threw on device whenever a
+ * Drop/Ping checksum was computed.
+ */
 export async function sha256Base64(bytes: Uint8Array): Promise<string> {
-  const subtle = (globalThis as unknown as { crypto?: { subtle?: { digest: (alg: string, data: ArrayBuffer) => Promise<ArrayBuffer> } } }).crypto?.subtle;
-  if (!subtle) throw new Error('SHA-256 unavailable on this runtime');
-  const copy = new Uint8Array(bytes);
-  const digest = await subtle.digest('SHA-256', copy.buffer as ArrayBuffer);
-  return bytesToBase64(new Uint8Array(digest));
+  return bytesToBase64(sha256(bytes));
 }

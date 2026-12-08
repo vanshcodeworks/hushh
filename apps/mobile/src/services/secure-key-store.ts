@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import type { DeviceKeyMaterial, KeyStore } from '@hushh/crypto';
+import { toBase64, type DeviceKeyMaterial, type KeyStore } from '@hushh/crypto';
 
 /**
  * Private key material lives in the platform secure store (Android Keystore-backed
@@ -18,20 +18,9 @@ function aliasFor(deviceId: string): string {
   return `${IDENTITY_PREFIX}${deviceId}`;
 }
 
-/** Base64 without Node's Buffer, so the same code runs on iOS/Android/Hermes. */
-function toBase64(bytes: Uint8Array): string {
-  const CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  const charAt = (index: number): string => CHARS[index] as string;
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i] ?? 0;
-    const b1 = bytes[i + 1] ?? 0;
-    const b2 = bytes[i + 2] ?? 0;
-    const n = (b0 << 16) | (b1 << 8) | b2;
-    out += charAt((n >> 18) & 63) + charAt((n >> 12) & 63) + charAt((n >> 6) & 63) + charAt(n & 63);
-  }
-  return out;
-}
+// Base64 comes from @hushh/crypto (correct `=` padding). A previous local
+// encoder omitted padding, decoding 32-byte keys back as 33 bytes; load()
+// slices to 32 to tolerate values already stored that way.
 
 export class SecureKeyStore implements KeyStore {
   async save(deviceId: string, material: DeviceKeyMaterial): Promise<void> {
@@ -66,12 +55,13 @@ export class SecureKeyStore implements KeyStore {
       for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
       return out;
     };
+    const key32 = (value: string): Uint8Array => fromB64(value).slice(0, 32);
     return {
-      identityPrivateKey: fromB64(parsed.i),
-      signingPrivateKey: fromB64(parsed.s),
-      signedPreKeyPrivateKey: fromB64(parsed.p),
+      identityPrivateKey: key32(parsed.i),
+      signingPrivateKey: key32(parsed.s),
+      signedPreKeyPrivateKey: key32(parsed.p),
       oneTimePreKeyPrivateKeys: Object.fromEntries(
-        Object.entries(parsed.o).map(([id, value]) => [id, fromB64(value)]),
+        Object.entries(parsed.o).map(([id, value]) => [id, key32(value)]),
       ),
     };
   }

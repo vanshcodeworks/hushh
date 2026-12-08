@@ -126,6 +126,9 @@ importers:
       '@hushh/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
+      '@noble/hashes':
+        specifier: ^1.8.0
+        version: 1.8.0
       '@tanstack/react-query':
         specifier: ^5.74.0
         version: 5.108.6(@types/react@19.3.3)(react@19.3.0)
