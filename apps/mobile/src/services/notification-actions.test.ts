@@ -49,6 +49,6 @@ describe('routeForNotification (quick actions)', () => {
 describe('notificationResponseKey', () => {
   it('distinguishes an action tap from the default tap on the same notification', () => {
     expect(notificationResponseKey('n1', DEFAULT)).not.toBe(notificationResponseKey('n1', 'reply-with-voice'));
-    expect(notificationResponseKey('n1')).toBe('n1::');
+    expect(notificationResponseKey('n1')).toBe('n1|');
   });
 });

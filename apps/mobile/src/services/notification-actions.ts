@@ -61,5 +61,5 @@ export function routeForNotification(data: unknown, actionIdentifier?: string | 
  * the action is part of the identity.
  */
 export function notificationResponseKey(identifier: string, actionIdentifier?: string | null): string {
-  return `${identifier}:${actionIdentifier ?? ''}`;
+  return `${identifier}|${actionIdentifier ?? ''}`;
 }
