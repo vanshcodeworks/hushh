@@ -20,7 +20,7 @@ import * as Network from 'expo-network';
 import { stateOf } from '@hushh/config';
 import type { FeatureFlag } from '@hushh/contracts';
 import { EmptyState, ErrorState, LoadingSkeleton } from '~/components';
-import { useTheme } from '~/theme';
+import { ThemeProvider, useTheme } from '~/theme';
 import { errorCode, errorMessage, isOnline } from '~/services/api-client';
 import { getMe } from '~/services/auth';
 import { endCall } from '~/services/calls';
@@ -462,8 +462,10 @@ export default function RootLayout(): React.ReactElement {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <AuthGate />
-          <ThemedStatusBar />
+          <ThemeProvider>
+            <AuthGate />
+            <ThemedStatusBar />
+          </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
