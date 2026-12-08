@@ -415,6 +415,12 @@ function StateCard({
  * Screen
  * ------------------------------------------------------------------ */
 
+/** Middle-truncated fingerprint for the compact request card (full value is on the contact card). */
+function truncateMiddle(value: string): string {
+  if (value.length <= 20) return value;
+  return `${value.slice(0, 8)}…${value.slice(-8)}`;
+}
+
 /** The contact's own status string wins; availability is the fallback. */
 function presenceLabel(contact: Contact): string {
   if (contact.status && contact.status.trim().length > 0) return contact.status.trim();
@@ -664,6 +670,14 @@ export default function CircleRoute(): React.ReactElement {
                         style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
                       >
                         @{request.username} · wants to connect
+                      </Text>
+                      <Text
+                        allowFontScaling
+                        numberOfLines={1}
+                        accessibilityLabel={`identity fingerprint ${request.fingerprint}`}
+                        style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
+                      >
+                        {truncateMiddle(request.fingerprint)}
                       </Text>
                     </View>
                     <View style={styles.rowActions}>

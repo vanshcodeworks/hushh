@@ -235,7 +235,7 @@ export function routeFromHushhUrl(url: string): string | null {
     case CALL_PATH:
       return id ? `/call/${encodeURIComponent(id)}` : null;
     case DROP_PATH:
-      return id ? `/conversation/${encodeURIComponent(id)}` : null;
+      return id ? `/conversation/${encodeURIComponent(id)}?dropId=${encodeURIComponent(id)}` : null;
     case 'presence':
       // PresenceWidget "Profile" button: availability is edited on the
       // profile/home screens; this is the honest fallback when the
@@ -246,7 +246,8 @@ export function routeFromHushhUrl(url: string): string | null {
       // Bare targets (no id) come from widgets rendered without a selected
       // contact/message and open the generic screen that owns the choice.
       const kind = (action ?? '').toLowerCase();
-      if (kind === 'play') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
+      if (kind === 'play')
+        return id ? `/conversation/${encodeURIComponent(id)}?dropId=${encodeURIComponent(id)}` : '/(main)/drops';
       if (kind === 'record') return id ? `/conversation/${encodeURIComponent(id)}?fromWidget=1` : '/(main)/circle';
       // Reply primes the recorder for that conversation (same ?record=1
       // convention the conversation screen checks for a voice reply).

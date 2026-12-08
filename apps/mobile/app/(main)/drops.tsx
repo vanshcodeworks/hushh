@@ -31,7 +31,10 @@ import { listContacts } from '~/services/contacts';
 import { errorMessage } from '~/services/api-client';
 import { deliveryLabel, flushOutbox, listUnsent, type OutboxRow } from '~/services/outbox';
 import { listMessages, sendReceipt } from '~/services/messages';
-import type { Message, MessageKind } from '@hushh/contracts';
+import { callHistory, startCall } from '~/services/calls';
+import { rememberLastTarget } from '~/services/last-target';
+import { isEnabled } from '@hushh/config';
+import type { Call, Message, MessageKind } from '@hushh/contracts';
 
 /* ------------------------------------------------------------------ *
  * Local formatting helpers (the shared components are being redesigned
@@ -757,29 +760,55 @@ function OutboxDropCard({
           {relativeTime(row.created_at)} · {formatDuration(row.duration_ms)}
         </Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="flush the outbox now"
-        onPress={() => {
-          fireHaptic('light');
-          onRetry();
-        }}
-        style={({ pressed }) => [
-          {
+      {row.state === 'failed' ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`retry sending this drop to ${displayName}`}
+          onPress={() => {
+            fireHaptic('light');
+            onRetry();
+          }}
+          style={({ pressed }) => [
+            styles.retryPill,
+            {
+              borderRadius: theme.radius.full,
+              borderColor: theme.colors.primary,
+              backgroundColor: theme.colors.surface,
+            },
+            pressed ? { transform: [{ scale: theme.tapScale }] } : null,
+          ]}
+        >
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+            Retry
+          </Text>
+        </Pressable>
+      ) : (
+        <View
+          accessibilityLabel={label}
+          style={{
             width: 40,
             height: 40,
             borderRadius: theme.radius.full,
             backgroundColor: theme.colors.surfaceElevated,
             alignItems: 'center',
             justifyContent: 'center',
-          },
-          pressed ? { transform: [{ scale: theme.tapScale }] } : null,
-        ]}
-      >
-        <Icon name={icon} color={tone} size={20} />
-      </Pressable>
+          }}
+        >
+          <Icon name={icon} color={tone} size={20} />
+        </View>
+      )}
     </Pressable>
   );
+}
+
+/**
+ * Honestly missed: an INCOMING call that rang out (`status: 'missed'`, or it
+ * ended on timeout/busy before ever connecting). Outgoing unanswered calls
+ * are never labelled missed — the caller knows they called.
+ */
+function isMissedCall(call: Call): boolean {
+  if (call.direction !== 'incoming') return false;
+  return call.status === 'missed' || call.endReason === 'timeout' || call.endReason === 'busy';
 }
 
 /* ------------------------------------------------------------------ *
@@ -804,10 +833,12 @@ export default function DropsRoute(): React.ReactElement {
   const contacts = useResource(['contacts'], listContacts);
   const messages = useResource(['drops', 'inbox'], () => listMessages({ limit: 100 }));
   const unsent = useResource(['outbox', 'unsent'], listUnsent);
+  const calls = useResource(['calls', 'history'], callHistory);
 
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [callingId, setCallingId] = useState<string | null>(null);
 
   const myId = me.data?.id;
   const contactById = useCallback(
@@ -870,7 +901,8 @@ export default function DropsRoute(): React.ReactElement {
     (message: Message) => {
       const peer = peerFor(message);
       const target = peer?.id ?? (message.senderId === myId ? message.recipientId : message.senderId);
-      if (target) router.push(`/conversation/${target}`);
+      // `?dropId=` highlights (and autoplays) this exact bubble in the thread.
+      if (target) router.push(`/conversation/${target}?dropId=${message.id}`);
     },
     [myId, peerFor, router],
   );
@@ -900,8 +932,34 @@ export default function DropsRoute(): React.ReactElement {
       setNotice('Add someone to your Circle first — a Drop needs a recipient.');
       return;
     }
+    void rememberLastTarget(target.userId);
     router.push(`/conversation/${target.id}?record=1`);
   }, [contacts.data, items, peerFor, router]);
+
+  const missedCalls = useMemo(
+    () => (calls.data ?? []).filter(isMissedCall).slice(0, 3),
+    [calls.data],
+  );
+
+  const callBack = useCallback(
+    async (call: Call): Promise<void> => {
+      if (!isEnabled('FEATURE_CALLS')) {
+        setNotice('Calls are not available yet. Rollout state for FEATURE_CALLS is off.');
+        return;
+      }
+      setCallingId(call.id);
+      setNotice(null);
+      try {
+        const started = await startCall({ calleeId: call.callerId });
+        router.push(`/call/${started.id}`);
+      } catch (cause) {
+        setNotice(errorMessage(cause));
+      } finally {
+        setCallingId(null);
+      }
+    },
+    [router],
+  );
 
   const retryOutbox = useCallback(() => {
     void flushOutbox().then(
@@ -994,6 +1052,57 @@ export default function DropsRoute(): React.ReactElement {
             { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface, color: theme.colors.onSurface },
           ]}
         />
+
+        {/* Missed calls: one-tap call back (incoming-only "missed", see isMissedCall). */}
+        {!loading && missedCalls.length > 0 ? (
+          <View style={[styles.card, { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface }]}>
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+              missed calls
+            </Text>
+            {missedCalls.map((call) => {
+              const contact = contactById(call.callerId);
+              const displayName = contact?.displayName ?? 'unknown caller';
+              return (
+                <View key={call.id} style={styles.missedRow}>
+                  <Avatar displayName={displayName} avatarUrl={contact?.avatarUrl} />
+                  <View style={styles.missedText}>
+                    <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
+                      {displayName}
+                    </Text>
+                    <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+                      missed · {relativeTime(call.startedAt)}
+                      {contact ? '' : ' · not in your circle'}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={contact ? `call back ${displayName}` : 'caller is not in your circle'}
+                    accessibilityState={{ disabled: !contact || callingId === call.id, busy: callingId === call.id }}
+                    disabled={!contact || callingId !== null}
+                    onPress={() => {
+                      fireHaptic('medium');
+                      void callBack(call);
+                    }}
+                    style={({ pressed }) => [
+                      styles.callBackPill,
+                      {
+                        borderRadius: theme.radius.full,
+                        borderColor: theme.colors.primary,
+                        backgroundColor: theme.colors.surface,
+                        opacity: !contact || callingId === call.id ? 0.45 : 1,
+                      },
+                      pressed ? { transform: [{ scale: theme.tapScale }] } : null,
+                    ]}
+                  >
+                    <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+                      {callingId === call.id ? 'calling…' : 'Call back'}
+                    </Text>
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
 
         {notice ? (
           <View style={[styles.notice, { borderColor: theme.colors.error, backgroundColor: theme.colors.surface }]}>
@@ -1136,6 +1245,7 @@ export default function DropsRoute(): React.ReactElement {
               },
               onReply: () => {
                 const target = peer?.id ?? (outgoing ? message.recipientId : message.senderId);
+                if (peer) void rememberLastTarget(peer.userId);
                 if (target) router.push(`/conversation/${target}?record=1`);
               },
             };
@@ -1198,6 +1308,10 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center' },
   retry: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 8 },
+  retryPill: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1 },
+  missedRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  missedText: { flex: 1, gap: 2, minWidth: 0 },
+  callBackPill: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderWidth: 1 },
   primaryButton: { borderRadius: 9999, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center', alignSelf: 'flex-start' },
   skeletonAvatar: { width: 44, height: 44, borderRadius: 9999 },
   skeletonLine: { flex: 1, height: 14, borderRadius: 7 },

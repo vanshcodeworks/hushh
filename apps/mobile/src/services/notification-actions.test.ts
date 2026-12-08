@@ -4,9 +4,9 @@ import { notificationResponseKey, routeForNotification } from './notification-ac
 const DEFAULT = 'expo.modules.notifications.actions.DEFAULT';
 
 describe('routeForNotification (default tap, unchanged behaviour)', () => {
-  it('routes drop/ping to the conversation, call to the call screen', () => {
-    expect(routeForNotification({ kind: 'drop', opaqueId: 'd1' }, DEFAULT)).toBe('/conversation/d1');
-    expect(routeForNotification({ kind: 'ping', opaqueId: 'p1' }, DEFAULT)).toBe('/conversation/p1');
+  it('routes drop/ping to the conversation (highlighting that Drop), call to the call screen', () => {
+    expect(routeForNotification({ kind: 'drop', opaqueId: 'd1' }, DEFAULT)).toBe('/conversation/d1?dropId=d1');
+    expect(routeForNotification({ kind: 'ping', opaqueId: 'p1' }, DEFAULT)).toBe('/conversation/p1?dropId=p1');
     expect(routeForNotification({ kind: 'call', opaqueId: 'c1' }, DEFAULT)).toBe('/call/c1');
   });
 
@@ -41,8 +41,8 @@ describe('routeForNotification (quick actions)', () => {
 
   it('falls back to default routing for mismatched/unknown actions', () => {
     expect(routeForNotification({ kind: 'call', opaqueId: 'c1' }, 'reply-with-voice')).toBe('/call/c1');
-    expect(routeForNotification({ kind: 'drop', opaqueId: 'd1' }, 'call-back')).toBe('/conversation/d1');
-    expect(routeForNotification({ kind: 'drop', opaqueId: 'd1' }, 'something-else')).toBe('/conversation/d1');
+    expect(routeForNotification({ kind: 'drop', opaqueId: 'd1' }, 'call-back')).toBe('/conversation/d1?dropId=d1');
+    expect(routeForNotification({ kind: 'drop', opaqueId: 'd1' }, 'something-else')).toBe('/conversation/d1?dropId=d1');
   });
 });
 

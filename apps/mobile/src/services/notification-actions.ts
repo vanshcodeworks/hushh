@@ -41,7 +41,8 @@ export function routeForNotification(data: unknown, actionIdentifier?: string | 
   switch (kind) {
     case 'drop':
     case 'ping':
-      return id ? `/conversation/${id}` : '/(main)/drops';
+      // `?dropId=` highlights + autoplays that exact bubble in the thread.
+      return id ? `/conversation/${id}?dropId=${id}` : '/(main)/drops';
     case 'call':
       return id ? `/call/${id}` : '/(main)/home';
     case 'capsule':
