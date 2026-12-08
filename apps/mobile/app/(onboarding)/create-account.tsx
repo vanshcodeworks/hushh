@@ -301,10 +301,11 @@ export default function CreateAccountRoute(): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
+  // NOTE: no justifyContent here — ScrollView child-layout props must go
+  // through contentContainerStyle (RN invariant). Centering happens via
+  // styles.body below (flex:1 + justifyContent) inside the content.
   wrap: {
     flex: 1,
-    paddingHorizontal: 20,
-    justifyContent: 'center',
   },
   body: {
     flex: 1,
