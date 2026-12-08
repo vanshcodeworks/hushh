@@ -138,6 +138,9 @@ export class SignalingClient {
   private intentionalClose = false;
   private readonly seenEvents = new Set<string>();
   private readonly unacked = new Map<string, ClientMessage>();
+  private authPromise: Promise<void> | null = null;
+  private authResolve: (() => void) | null = null;
+  private authReject: ((error: Error) => void) | null = null;
 
   constructor(options: SignalingOptions) {
     this.options = options;
@@ -172,17 +175,27 @@ export class SignalingClient {
   }
 
   async connect(): Promise<void> {
-    if (this.state === 'authenticated' || this.state === 'connecting') return;
+    if (this.state === 'authenticated') return;
+    if (this.authPromise) return this.authPromise;
     this.intentionalClose = false;
     this.setState(this.retryCount > 0 ? 'reconnecting' : 'connecting');
     const socket = this.socketFactory(this.url);
     this.socket = socket;
+    // Resolves when the server confirms auth (first valid frame, e.g.
+    // hello.ack). Callers (sendOffer) must await this so frames are never
+    // sent into a socket that is open but not yet authenticated.
+    this.authPromise = new Promise<void>((resolve, reject) => {
+      this.authResolve = resolve;
+      this.authReject = reject;
+    });
 
     socket.addEventListener('open', () => {
       this.sendRaw({ type: 'hello', accessToken: this.options.accessToken });
       this.authTimer = setTimeout(() => {
         if (this.state !== 'authenticated') {
-          this.options.onError?.(new Error('Signaling authentication timed out after 5s'));
+          const error = new Error('Signaling authentication timed out after 5s');
+          this.options.onError?.(error);
+          this.rejectAuth(error);
           socket.close(4401, 'auth timeout');
         }
       }, AUTH_TIMEOUT_MS);
@@ -201,11 +214,31 @@ export class SignalingClient {
       this.clearAuthTimer();
       if (this.socket === socket) this.socket = null;
       if (this.intentionalClose) {
+        this.rejectAuth(new Error('Signaling socket closed'));
         this.setState('closed');
         return;
       }
+      this.rejectAuth(new Error('Signaling socket closed'));
       this.scheduleReconnect();
     });
+
+    return this.authPromise;
+  }
+
+  private resolveAuth(): void {
+    const resolve = this.authResolve;
+    this.authResolve = null;
+    this.authReject = null;
+    this.authPromise = null;
+    resolve?.();
+  }
+
+  private rejectAuth(error: Error): void {
+    const reject = this.authReject;
+    this.authResolve = null;
+    this.authReject = null;
+    this.authPromise = null;
+    reject?.(error);
   }
 
   /** Call end is a REST operation; ClientMessageSchema has no call.end frame. */
@@ -317,6 +350,7 @@ export class SignalingClient {
       this.clearAuthTimer();
       this.setState('authenticated');
       this.retryCount = 0;
+      this.resolveAuth();
       this.replayUnacked();
     }
 
@@ -433,7 +467,7 @@ export class SignalingClient {
     this.setState('reconnecting');
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      void this.connect();
+      void this.connect().catch(() => undefined);
     }, base + jitter);
   }
 
@@ -457,6 +491,7 @@ export class SignalingClient {
       this.retryTimer = null;
     }
     this.clearAuthTimer();
+    this.rejectAuth(new Error('Signaling socket closed'));
     this.socket?.close(1000, 'client closed');
     this.socket = null;
     this.setState('closed');

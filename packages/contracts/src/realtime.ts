@@ -73,6 +73,8 @@ const roomEvent = z.object({
   userId: id.optional(),
 });
 const deviceRevoked = z.object({ ...base, type: z.literal('device.revoked'), deviceId: z.string(), userId: id });
+/** Sent once right after a successful hello so clients can mark the socket authenticated. */
+const helloAck = z.object({ ...base, type: z.literal('hello.ack'), userId: id, deviceId: z.string() });
 const waveEvent = z.object({ ...base, type: z.literal('wave.posted'), waveId: id, from: id });
 
 export const RealtimeEventSchema = z.discriminatedUnion('type', [
@@ -93,6 +95,7 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   roomEvent,
   deviceRevoked,
   waveEvent,
+  helloAck,
 ]);
 export type RealtimeEvent = z.infer<typeof RealtimeEventSchema>;
 export type RealtimeEventType = RealtimeEvent['type'];

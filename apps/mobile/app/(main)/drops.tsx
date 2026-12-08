@@ -637,7 +637,6 @@ function CompactDropCard({
       onPress={onOpen}
       style={({ pressed }) => [
         styles.card,
-        styles.compact,
         {
           borderColor: unread ? theme.colors.primary : theme.colors.outlineVariant,
           backgroundColor: theme.colors.surface,
@@ -646,8 +645,9 @@ function CompactDropCard({
         pressed ? { transform: [{ scale: theme.tapScale }] } : null,
       ]}
     >
-      <Avatar displayName={displayName} avatarUrl={avatarUrl} availability={availability} unread={unread} />
-      <View style={styles.cardHeaderText}>
+      <View style={styles.cardHeader}>
+        <Avatar displayName={displayName} avatarUrl={avatarUrl} availability={availability} unread={unread} />
+        <View style={styles.cardHeaderText}>
         <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
           {outgoing ? `To ${displayName}` : displayName}
         </Text>
@@ -693,27 +693,31 @@ function CompactDropCard({
           />
         </View>
       )}
+      </View>
 
-      {onReply ? (
-        <View style={{ position: 'absolute', right: 0, bottom: 0 }}>
-          <ReplyPill label={`reply to ${displayName} with a voice drop`} onPress={onReply} />
+      {onReply || onRetry ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          {onRetry ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="retry sending this drop"
+              onPress={() => {
+                fireHaptic('light');
+                onRetry();
+              }}
+              style={styles.retry}
+            >
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+                Retry
+              </Text>
+            </Pressable>
+          ) : (
+            <View />
+          )}
+          {onReply ? (
+            <ReplyPill label={`reply to ${displayName} with a voice drop`} onPress={onReply} />
+          ) : null}
         </View>
-      ) : null}
-
-      {onRetry ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="retry sending this drop"
-          onPress={() => {
-            fireHaptic('light');
-            onRetry();
-          }}
-          style={styles.retry}
-        >
-          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
-            Retry
-          </Text>
-        </Pressable>
       ) : null}
     </Pressable>
   );

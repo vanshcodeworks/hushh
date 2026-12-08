@@ -14,6 +14,11 @@ type WebSocketHandle = {
  * WebSocket protocol: authenticate with { type: 'hello', accessToken } within
  * 5 seconds, then exchange validated frames. Sender identity is taken from the
  * authenticated session, never from the frame body.
+ *
+ * Frames are handled through a per-socket queue: hello verification is async
+ * (DB lookup), and a fast client may send call.offer immediately after hello.
+ * Processing strictly in arrival order guarantees the offer is only handled
+ * once the connection is registered instead of racing auth and being closed.
  */
 export function registerWebSocketProtocol(app: FastifyInstance, opts: { hub: RealtimeHub }): void {
   app.get('/v1/ws', { websocket: true }, (socket: WebSocketHandle, request: import('fastify').FastifyRequest) => {
@@ -27,64 +32,85 @@ export function registerWebSocketProtocol(app: FastifyInstance, opts: { hub: Rea
       if (!connection) asSocket.close(4401, 'authentication timeout');
     }, 5000);
 
+    let queue: Promise<void> = Promise.resolve();
     socket.on('message', (raw: unknown) => {
-      const text =
-        typeof raw === 'string'
-          ? raw
-          : raw instanceof ArrayBuffer
-            ? Buffer.from(raw).toString('utf8')
-            : Buffer.concat(raw as Uint8Array[]).toString('utf8');
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        return;
-      }
-      const message = ClientMessageSchema.safeParse(parsed);
-      if (!message.success) return;
-
-      if (message.data.type === 'hello') {
-        void (async () => {
+      queue = queue
+        .then(async () => {
+          let text: string;
           try {
-            const decoded = app.jwt.verify<{ sub: string; deviceId: string }>(
-          (message.data as { accessToken: string }).accessToken,
-        );
-            const device = await app.db
-              .select()
-              .from(app.schema.devices)
-              .where(eq(app.schema.devices.id, decoded.deviceId))
-              .limit(1);
-            if (!device[0] || device[0].revokedAt) {
-              asSocket.close(4401, 'device revoked or unknown');
-              return;
-            }
-            connection = { socket: asSocket, userId: decoded.sub, deviceId: decoded.deviceId };
-            opts.hub.register(connection);
-            clearTimeout(authTimer);
+            text =
+              typeof raw === 'string'
+                ? raw
+                : Buffer.isBuffer(raw)
+                  ? raw.toString('utf8')
+                  : raw instanceof ArrayBuffer
+                    ? Buffer.from(raw).toString('utf8')
+                    : Array.isArray(raw)
+                      ? Buffer.concat(raw as Buffer[]).toString('utf8')
+                      : Buffer.from(raw as Uint8Array).toString('utf8');
           } catch {
-            asSocket.close(4401, 'invalid token');
+            return; // never let one bad frame take the process down
           }
-        })();
-        return;
-      }
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            return;
+          }
+          const message = ClientMessageSchema.safeParse(parsed);
+          if (!message.success) return;
 
-      if (!connection) {
-        asSocket.close(4401, 'not authenticated');
-        return;
-      }
+          if (message.data.type === 'hello') {
+            try {
+              const decoded = app.jwt.verify<{ sub: string; deviceId: string }>(
+                (message.data as { accessToken: string }).accessToken,
+              );
+              const device = await app.db
+                .select()
+                .from(app.schema.devices)
+                .where(eq(app.schema.devices.id, decoded.deviceId))
+                .limit(1);
+              if (!device[0] || device[0].revokedAt) {
+                asSocket.close(4401, 'device revoked or unknown');
+                return;
+              }
+              connection = { socket: asSocket, userId: decoded.sub, deviceId: decoded.deviceId };
+              opts.hub.register(connection);
+              clearTimeout(authTimer);
+              asSocket.send(
+                JSON.stringify(opts.hub.event('hello.ack', { userId: decoded.sub, deviceId: decoded.deviceId })),
+              );
+            } catch {
+              asSocket.close(4401, 'invalid token');
+            }
+            return;
+          }
 
-      if (message.data.type === 'ack') {
-        opts.hub.markAcked(message.data.eventId);
-        return;
-      }
+          if (!connection) {
+            asSocket.close(4401, 'not authenticated');
+            return;
+          }
 
-      void (async () => {
-        if (message.data.type === 'call.offer' || message.data.type === 'call.answer' || message.data.type === 'call.ice_candidate') {
-          await relay(app, opts.hub, connection!, message.data);
-        }
-      })().catch(() => {
-        /* relay failures are dropped; the call state machine owns recovery */
-      });
+          if (message.data.type === 'ack') {
+            opts.hub.markAcked(message.data.eventId);
+            return;
+          }
+
+          if (
+            message.data.type === 'call.offer' ||
+            message.data.type === 'call.answer' ||
+            message.data.type === 'call.ice_candidate'
+          ) {
+            try {
+              await relay(app, opts.hub, connection, message.data);
+            } catch {
+              /* relay failures are dropped; the call state machine owns recovery */
+            }
+          }
+        })
+        .catch(() => {
+          /* one bad frame must never take the process down */
+        });
     });
 
     socket.on('close', () => {
