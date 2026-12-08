@@ -70,5 +70,5 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  timer: { minWidth: 96, maxWidth: 160 },
+  timer: { width: 128, alignItems: 'center', overflow: 'hidden' },
 });

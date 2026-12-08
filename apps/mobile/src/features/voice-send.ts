@@ -293,6 +293,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
   const samples = useRef<number[]>([]);
   const sampleTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const sending = useRef(false);
+  const startingRef = useRef(false);
   const alive = useRef(true);
   const recorderRef = useRef(recorder);
   recorderRef.current = recorder;
@@ -388,12 +389,15 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
 
   const start = useCallback((): Promise<void> => {
     const current = optionsRef.current;
-    if (state !== 'idle' || sending.current) return Promise.resolve();
+    if (state !== 'idle' || sending.current || startingRef.current || recorderRef.current.isRecording) {
+      return Promise.resolve();
+    }
     if (!isEnabled(current.flag)) {
       setNotice(`${current.featureName} is not available yet. Rollout state for ${current.flag}: ${stateOf(current.flag)}.`);
       return Promise.resolve();
     }
     setNotice(null);
+    startingRef.current = true;
     return (async () => {
       try {
         const permission = await Audio.requestRecordingPermissionsAsync();
@@ -431,6 +435,8 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
         }, SAMPLE_INTERVAL_MS);
       } catch (cause) {
         setNotice(errorMessage(cause));
+      } finally {
+        startingRef.current = false;
       }
     })();
   }, [state, stopSampling]);

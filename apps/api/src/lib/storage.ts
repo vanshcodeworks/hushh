@@ -98,6 +98,23 @@ export class LocalMediaStore implements MediaStore {
   }
 }
 
+/**
+ * SigV4 signing region for the endpoint. Backblaze B2 requires the bucket's
+ * region (e.g. `us-east-005` from s3.us-east-005.backblazeb2.com); Cloudflare
+ * R2 uses `auto`. Signing with the wrong region fails every presigned PUT
+ * with SignatureDoesNotMatch.
+ */
+function signingRegion(endpoint: string): string {
+  try {
+    const host = new URL(endpoint).hostname;
+    const b2 = /s3\.([a-z0-9-]+)\.backblazeb2\.com$/i.exec(host);
+    if (b2?.[1]) return b2[1];
+  } catch {
+    // fall through to the R2 convention
+  }
+  return 'auto';
+}
+
 /** S3-compatible store (Cloudflare R2 or equivalent). Configured in production. */
 export class S3MediaStore implements MediaStore {
   readonly mode = 's3' as const;
@@ -113,7 +130,7 @@ export class S3MediaStore implements MediaStore {
     },
   ) {
     this.client = new S3Client({
-      region: 'auto',
+      region: signingRegion(options.endpoint),
       endpoint: options.endpoint,
       credentials: { accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey },
       forcePathStyle: true,
