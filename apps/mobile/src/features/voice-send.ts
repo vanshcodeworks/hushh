@@ -7,7 +7,7 @@
  *      for the microseconds between stopping the recorder and handing the bytes
  *      to the crypto adapter. It is never returned, never stored and never
  *      uploaded. The cache file is deleted immediately after it is read.
- *   2. What is uploaded is always `JSON.stringify(envelope)` — ciphertext plus
+ *   2. What is uploaded is always `JSON.stringify(envelope)`: ciphertext plus
  *      opaque wrapped-key metadata. The outbox already works this way; the
  *      direct (Capsule/Wave) path goes through the same media helpers so both
  *      paths are byte-for-byte the same shape.
@@ -98,7 +98,7 @@ export function envelopeToBytes(envelope: EncryptedEnvelope): Uint8Array {
 
 /**
  * Encrypts captured audio for one or more users by resolving each of their
- * prekey bundles first. Fails loudly — never silently drops a recipient, which
+ * prekey bundles first. Fails loudly: never silently drops a recipient, which
  * would produce an envelope nobody could open.
  */
 export async function encryptVoiceFor(
@@ -179,7 +179,7 @@ export interface VoiceSendOutcome {
   state: OutboxState;
   /** `Queued · waiting for network`, `Sent`, or the failure reason. */
   label: string;
-  /** True when only a local queue entry exists — nothing was delivered. */
+  /** True when only a local queue entry exists: nothing was delivered. */
   queued: boolean;
   flush: FlushResult;
 }
@@ -334,7 +334,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
     const subscription = AppState.addEventListener('change', (next) => {
       if (next !== 'active' && recorderRef.current.isRecording) {
         cancel();
-        setNotice('Recording cancelled — the app was backgrounded. Nothing was sent.');
+        setNotice('Recording cancelled: the app was backgrounded. Nothing was sent.');
       }
     });
     return () => subscription.remove();
@@ -353,7 +353,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
     if (elapsed < current.minMs) {
       cancel();
       setNotice(
-        `${current.label} needs at least ${Math.ceil(current.minMs / 1000)} seconds — this take was cancelled, nothing was sent.`,
+        `${current.label} needs at least ${Math.ceil(current.minMs / 1000)} seconds: this take was cancelled, nothing was sent.`,
       );
       return Promise.resolve();
     }
@@ -372,7 +372,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
       } catch (cause) {
         if (!alive.current) return;
         releaseAudioSession();
-        setNotice(`${errorMessage(cause)} — the take was discarded and nothing was sent.`);
+        setNotice(`${errorMessage(cause)}: the take was discarded and nothing was sent.`);
       } finally {
         sending.current = false;
         if (alive.current) {
@@ -393,7 +393,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
       return Promise.resolve();
     }
     if (!isEnabled(current.flag)) {
-      setNotice(`${current.featureName} is not available yet. Rollout state for ${current.flag}: ${stateOf(current.flag)}.`);
+      setNotice(`${current.featureName} isn't live yet.`);
       return Promise.resolve();
     }
     setNotice(null);

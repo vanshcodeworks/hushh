@@ -13,7 +13,7 @@ import { Waveform } from './Waveform';
 import { formatDuration } from './DurationLabel';
 
 /**
- * WaveformScrubber — the large playback bento (Drop Playback): a tappable /
+ * WaveformScrubber: the large playback bento (Drop Playback): a tappable /
  * draggable waveform that fills with `primary` up to `progress` on an `outline`
  * track, flanked by tabular `mono-md` elapsed / total figures. Drag anywhere on
  * the bars to seek. Exposes the `adjustable` a11y role with live value.

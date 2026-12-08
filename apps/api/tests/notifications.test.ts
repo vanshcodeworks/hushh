@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTestApp } from './setup.js';
+import { channelIdForKind, fcmDataForPayload } from '../src/lib/push.js';
 
 type App = Awaited<ReturnType<typeof createTestApp>>;
 
@@ -27,6 +28,35 @@ async function registerUser(app: App['app'], username: string) {
   });
   return response.json() as { accessToken: string; user: { id: string } };
 }
+
+describe('push quick-action categories', () => {
+  it('attaches categoryId for drop/ping/call and none for capsule/wave', () => {
+    const base = { title: 'HUSHH' as const };
+    expect(fcmDataForPayload({ ...base, body: 'You have a new private Drop.', data: { kind: 'drop', opaqueId: 'd1' } })).toEqual({
+      kind: 'drop',
+      opaqueId: 'd1',
+      categoryId: 'hushh-drop',
+    });
+    expect(fcmDataForPayload({ ...base, body: 'You have a new private Ping.', data: { kind: 'ping', opaqueId: 'p1' } }).categoryId).toBe(
+      'hushh-drop',
+    );
+    expect(fcmDataForPayload({ ...base, body: 'You have an incoming call.', data: { kind: 'call', opaqueId: 'c1' } }).categoryId).toBe(
+      'hushh-call',
+    );
+    expect(fcmDataForPayload({ ...base, body: 'A Capsule was delivered.', data: { kind: 'capsule', opaqueId: 'x1' } })).toEqual({
+      kind: 'capsule',
+      opaqueId: 'x1',
+    });
+  });
+
+  it('routes call pushes to the calls channel and everything else to messages', () => {
+    expect(channelIdForKind('call')).toBe('calls');
+    expect(channelIdForKind('drop')).toBe('messages');
+    expect(channelIdForKind('ping')).toBe('messages');
+    expect(channelIdForKind('capsule')).toBe('messages');
+    expect(channelIdForKind('wave')).toBe('messages');
+  });
+});
 
 describe('notification devices', () => {
   it('unregisters by push token (the value the mobile client sends)', async () => {

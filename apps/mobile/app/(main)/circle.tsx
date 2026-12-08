@@ -3,7 +3,7 @@
  * (verified / identity changed / not verified), real block + favourite calls,
  * the incoming contact-request queue and the QR invite / scan entries.
  *
- * Visual system: "Tactile Bento" — see
+ * Visual system: "Tactile Bento": see
  * docs/design/stitch/i._circle_contacts/code.html and
  * docs/design/stitch/hushh_design_system.md. Every colour, type ramp, radius
  * and duration comes from `src/theme/tokens.ts`; nothing is hardcoded.
@@ -359,7 +359,7 @@ function Skeleton({ height = 72 }: { height?: number }): React.ReactElement {
   );
 }
 
-/** One card for loading / offline / error / empty — no dead controls anywhere. */
+/** One card for loading / offline / error / empty: no dead controls anywhere. */
 function StateCard({
   title,
   message,
@@ -414,6 +414,12 @@ function StateCard({
 /* ------------------------------------------------------------------ *
  * Screen
  * ------------------------------------------------------------------ */
+
+/** Middle-truncated fingerprint for the compact request card (full value is on the contact card). */
+function truncateMiddle(value: string): string {
+  if (value.length <= 20) return value;
+  return `${value.slice(0, 8)}…${value.slice(-8)}`;
+}
 
 /** The contact's own status string wins; availability is the fallback. */
 function presenceLabel(contact: Contact): string {
@@ -491,7 +497,7 @@ export default function CircleRoute(): React.ReactElement {
     setNotice(null);
     try {
       if (!isEnabled('FEATURE_CALLS')) {
-        setNotice('Calls are not available yet. Rollout state for FEATURE_CALLS is off.');
+        setNotice("Calls aren't live yet.");
         return;
       }
       const started = await startCall({ calleeId: contact.userId });
@@ -664,6 +670,14 @@ export default function CircleRoute(): React.ReactElement {
                         style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
                       >
                         @{request.username} · wants to connect
+                      </Text>
+                      <Text
+                        allowFontScaling
+                        numberOfLines={1}
+                        accessibilityLabel={`identity fingerprint ${request.fingerprint}`}
+                        style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
+                      >
+                        {truncateMiddle(request.fingerprint)}
                       </Text>
                     </View>
                     <View style={styles.rowActions}>

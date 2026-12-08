@@ -5,7 +5,7 @@ import { formatDuration } from './DurationLabel';
 import { IconGlyph } from './IconGlyph';
 
 /**
- * Duration chip — the mono duration pill ("0:18", "2–10s"). Tabular `mono`
+ * Duration chip: the mono duration pill ("0:18", "2–10s"). Tabular `mono`
  * figures so the width never jitters; a hairline `surface` chipt by default,
  * or a tonal variant for accent values (Ping length, capsule countdown).
  */

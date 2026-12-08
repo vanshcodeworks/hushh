@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { useTheme } from '~/theme';
 
 /**
- * Trust Check code — the 6-digit voice verification code read aloud and shown
+ * Trust Check code: the 6-digit voice verification code read aloud and shown
  * grouped ("842 · 195"). Tabular `mono-md`, wrapped in a hairline `surface`
  * chip with an optional verified lock glyph. Verified reads in `success`.
  */

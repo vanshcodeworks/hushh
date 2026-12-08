@@ -1,5 +1,5 @@
 /**
- * Native surface barrel — everything that only exists in a native build.
+ * Native surface barrel: everything that only exists in a native build.
  *
  * Two halves:
  *

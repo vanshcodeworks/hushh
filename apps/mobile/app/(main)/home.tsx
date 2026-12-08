@@ -1,5 +1,5 @@
 /**
- * HUSHH Home: the Tactile Bento home screen — wordmark + availability pill,
+ * HUSHH Home: the Tactile Bento home screen: wordmark + availability pill,
  * the voice instrument, Circle favourites, recent Drops, upcoming capsules and
  * the queued-outbox notice. Every control calls a service or navigates.
  *
@@ -37,6 +37,7 @@ import { listContacts } from '~/services/contacts';
 import { listCapsules } from '~/services/capsules';
 import { flushOutbox, pendingCount } from '~/services/outbox';
 import { startCall } from '~/services/calls';
+import { recallLastTarget, rememberLastTarget } from '~/services/last-target';
 import { errorMessage } from '~/services/api-client';
 import type { Contact } from '@hushh/contracts';
 
@@ -71,6 +72,17 @@ export default function HomeRoute(): React.ReactElement {
   const [sheetFor, setSheetFor] = useState<SheetFor>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lastTargetUserId, setLastTargetUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void recallLastTarget().then((stored) => {
+      if (alive) setLastTargetUserId(stored);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const loading = me.loading || contacts.loading || capsules.loading;
   const offline = me.offline || contacts.offline || capsules.offline;
@@ -90,6 +102,19 @@ export default function HomeRoute(): React.ReactElement {
     [contactList],
   );
   const capsuleList = useMemo(() => (capsules.data ?? []).slice(0, 3), [capsules.data]);
+
+  // The mic's remembered target: last contacted person still in the Circle,
+  // else the top favourite. One tap on the mic goes straight there.
+  const defaultTarget = useMemo<Contact | null>(() => {
+    if (lastTargetUserId) {
+      const remembered = contactList.find(
+        (contact) =>
+          !contact.isBlocked && (contact.userId === lastTargetUserId || contact.id === lastTargetUserId),
+      );
+      if (remembered) return remembered;
+    }
+    return favourites[0] ?? null;
+  }, [contactList, favourites, lastTargetUserId]);
 
   const availability = me.data?.availability ?? 'hidden';
   const listening = availability === 'available';
@@ -134,7 +159,14 @@ export default function HomeRoute(): React.ReactElement {
 
   const quickDrop = (contact: Contact): void => {
     setSheetFor(null);
+    setLastTargetUserId(contact.userId);
+    void rememberLastTarget(contact.userId);
     router.push(`/conversation/${contact.id}?record=1`);
+  };
+
+  const tapMic = (): void => {
+    if (defaultTarget) quickDrop(defaultTarget);
+    else setSheetFor('drop');
   };
 
   const tabBarHeight = theme.touch.minTarget + theme.spacing.md * 2;
@@ -305,8 +337,10 @@ export default function HomeRoute(): React.ReactElement {
               ]}
             />
             <VoiceButton
-              accessibilityLabel="tap to choose who gets a drop"
-              onPress={() => setSheetFor('drop')}
+              accessibilityLabel={
+                defaultTarget ? `drop to ${defaultTarget.displayName}` : 'tap to choose who gets a drop'
+              }
+              onPress={tapMic}
             >
               <Icon name="mic" color={theme.colors.onPrimary} size={32} />
             </VoiceButton>
@@ -317,7 +351,7 @@ export default function HomeRoute(): React.ReactElement {
               allowFontScaling
               style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}
             >
-              Tap to Drop a voice
+              {defaultTarget ? `Drop to ${defaultTarget.displayName}` : 'Tap to Drop a voice'}
             </Text>
             <Text
               allowFontScaling
@@ -325,6 +359,18 @@ export default function HomeRoute(): React.ReactElement {
             >
               Hold for Walkie · 2–10s for Ping
             </Text>
+            {defaultTarget ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="choose a different person for this drop"
+                onPress={() => setSheetFor('drop')}
+                style={styles.changeTarget}
+              >
+                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+                  change
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
           <View style={[styles.quickRow, { gap: theme.spacing.sm, paddingTop: theme.spacing.xs }]}>
@@ -404,7 +450,11 @@ export default function HomeRoute(): React.ReactElement {
                   key={contact.id}
                   accessibilityRole="button"
                   accessibilityLabel={`open conversation with ${contact.displayName}`}
-                  onPress={() => router.push(`/conversation/${contact.id}`)}
+                  onPress={() => {
+                    setLastTargetUserId(contact.userId);
+                    void rememberLastTarget(contact.userId);
+                    router.push(`/conversation/${contact.id}`);
+                  }}
                   style={[styles.circleItem, { gap: theme.spacing.xs }]}
                 >
                   <View
@@ -513,7 +563,7 @@ export default function HomeRoute(): React.ReactElement {
                       }}
                     >
                       {contact.fingerprintChanged
-                        ? 'identity changed — verify again'
+                        ? 'identity changed: verify again'
                         : (relativeTime(contact.lastContactAt) ?? `@${contact.username}`)}
                     </Text>
                   </View>
@@ -562,7 +612,7 @@ export default function HomeRoute(): React.ReactElement {
                     allowFontScaling
                     style={{ ...theme.typography['mono-md'], color: theme.colors.onSurface }}
                   >
-                    {relativeTime(contact.lastContactAt) ?? '—'}
+                    {relativeTime(contact.lastContactAt) ?? ', '}
                   </Text>
                 </View>
               </View>
@@ -843,7 +893,7 @@ function QuickPill({
 }
 
 /* ------------------------------------------------------------------ *
- * Copy helpers — real data only, never an invented number
+ * Copy helpers: real data only, never an invented number
  * ------------------------------------------------------------------ */
 
 function greeting(): string {
@@ -898,6 +948,7 @@ const styles = StyleSheet.create({
   micRing: { position: 'absolute', width: 96, height: 96, borderRadius: 9999, borderWidth: 2 },
   micButton: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center' },
   micCopy: { alignItems: 'center' },
+  changeTarget: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 8 },
   quickRow: { flexDirection: 'row', alignSelf: 'stretch' },
   quickPill: { flex: 1 },
   quickFace: {

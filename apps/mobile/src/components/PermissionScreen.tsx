@@ -9,12 +9,12 @@ export type PermissionKind = 'microphone' | 'notifications' | 'camera' | 'batter
 const COPY: Record<PermissionKind, { title: string; body: string; action: string }> = {
   microphone: {
     title: 'microphone access',
-    body: 'The microphone is used only while you record a Drop, answer a call or hold Walkie. Nothing is recorded in the background.',
+    body: 'Only used while you record. Never in the background.',
     action: 'allow microphone',
   },
   notifications: {
     title: 'notifications',
-    body: 'Notifications only tell you that something arrived — never the content of a Drop.',
+    body: 'Notifications only tell you that something arrived: never the content of a Drop.',
     action: 'allow notifications',
   },
   camera: {

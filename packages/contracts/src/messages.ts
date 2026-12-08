@@ -40,6 +40,19 @@ export const CreateMessageRequestSchema = z.object({
 });
 export type CreateMessageRequest = z.infer<typeof CreateMessageRequestSchema>;
 
+/**
+ * One member's receipt for a message. For 1:1 Drops this mirrors the single
+ * `deliveredAt`/`readAt`; for room Drops (many recipients) the global fields
+ * stay null and per-member state lives here — one row per user/type, the
+ * strongest receipt that user sent.
+ */
+export const MessageReceiptSchema = z.object({
+  userId: id,
+  type: z.enum(['delivered', 'read', 'played']),
+  at: isoDate,
+});
+export type MessageReceipt = z.infer<typeof MessageReceiptSchema>;
+
 export const MessageSchema = z.object({
   id,
   kind: MessageKindSchema,
@@ -56,8 +69,22 @@ export const MessageSchema = z.object({
   deliveredAt: isoDate.nullable(),
   readAt: isoDate.nullable(),
   reactions: z.array(z.string()),
+  /**
+   * Per-user receipts (room Drops especially). Defaults to [] so payloads
+   * from older servers still parse.
+   */
+  receipts: z.array(MessageReceiptSchema).default([]),
+  /**
+   * When this (room) Drop was pinned, else null. Defaults to null so
+   * payloads from older servers still parse.
+   */
+  pinnedAt: isoDate.nullable().default(null),
 });
 export type Message = z.infer<typeof MessageSchema>;
+
+/** Pin/unpin a room Drop. `pinned: false` unpins. */
+export const PinMessageRequestSchema = z.object({ pinned: z.boolean().default(true) });
+export type PinMessageRequest = z.infer<typeof PinMessageRequestSchema>;
 
 export const ListMessagesQuerySchema = pagination.extend({
   kind: MessageKindSchema.optional(),

@@ -35,6 +35,7 @@ import { getPreKeyBundle } from '~/services/devices';
 import { flushOutbox } from '~/services/outbox';
 import { realtime } from '~/services/realtime';
 import { configureNotifications } from '~/services/notifications';
+import { notificationResponseKey, routeForNotification } from '~/services/notification-actions';
 import { pushEmptyWidgets, pushWidgetSnapshots, startWidgetSync } from '~/widgets/sync';
 import {
   getAccessToken,
@@ -172,9 +173,10 @@ export function AsyncBody<T>({
  * Feature-flag honesty
  * ------------------------------------------------------------------ */
 
-/** Honest copy for anything that is not shipped yet. Never a dead button. */
+/** Short honest copy for anything not shipped yet. Never a dead button. */
 export function unavailableMessage(flag: FeatureFlag, feature: string): string {
-  return `${feature} is not available yet. Rollout state for ${flag}: ${stateOf(flag)}.`;
+  void flag;
+  return `${feature} isn't live yet.`;
 }
 
 /**
@@ -220,7 +222,7 @@ export function NoticeBanner({
 const CALL_PATH = 'call';
 const DROP_PATH = 'drop';
 
-function routeFromHushhUrl(url: string): string | null {
+export function routeFromHushhUrl(url: string): string | null {
   const match = /^hushh:\/\/([^?#]+)/.exec(url) ?? /^hushh:([^?#]+)/.exec(url);
   const raw = match?.[1];
   if (!raw) return null;
@@ -234,15 +236,23 @@ function routeFromHushhUrl(url: string): string | null {
     case CALL_PATH:
       return id ? `/call/${encodeURIComponent(id)}` : null;
     case DROP_PATH:
-      return id ? `/conversation/${encodeURIComponent(id)}` : null;
+      return id ? `/conversation/${encodeURIComponent(id)}?dropId=${encodeURIComponent(id)}` : null;
+    case 'presence':
+      // PresenceWidget "Profile" button: availability is edited on the
+      // profile/home screens; this is the honest fallback when the
+      // in-process presence:cycle tap cannot be delivered.
+      return '/(main)/profile';
     case 'widget': {
       // hushh://widget/play/:dropId and hushh://widget/record/:contactId.
       // Bare targets (no id) come from widgets rendered without a selected
       // contact/message and open the generic screen that owns the choice.
       const kind = (action ?? '').toLowerCase();
-      if (kind === 'play') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
+      if (kind === 'play')
+        return id ? `/conversation/${encodeURIComponent(id)}?dropId=${encodeURIComponent(id)}` : '/(main)/drops';
       if (kind === 'record') return id ? `/conversation/${encodeURIComponent(id)}?fromWidget=1` : '/(main)/circle';
-      if (kind === 'reply') return id ? `/conversation/${encodeURIComponent(id)}` : '/(main)/drops';
+      // Reply primes the recorder for that conversation (same ?record=1
+      // convention the conversation screen checks for a voice reply).
+      if (kind === 'reply') return id ? `/conversation/${encodeURIComponent(id)}?record=1` : '/(main)/drops';
       return null;
     }
     default:
@@ -250,25 +260,13 @@ function routeFromHushhUrl(url: string): string | null {
   }
 }
 
-/** Map a push payload's data ({ kind, opaqueId }) onto an in-app route. */
-function routeFromPushData(data: unknown): string | null {
-  if (!data || typeof data !== 'object') return null;
-  const { kind, opaqueId } = data as { kind?: unknown; opaqueId?: unknown };
-  const id = typeof opaqueId === 'string' && opaqueId.length > 0 ? encodeURIComponent(opaqueId) : null;
-  switch (kind) {
-    case 'drop':
-    case 'ping':
-      // Conversation resolves a message id to its peer (see conversation/[id]).
-      return id ? `/conversation/${id}` : '/(main)/drops';
-    case 'call':
-      return id ? `/call/${id}` : '/(main)/home';
-    case 'capsule':
-      return '/capsules';
-    case 'wave':
-      return '/wave';
-    default:
-      return null;
-  }
+/**
+ * Map a push payload's data ({ kind, opaqueId }) onto an in-app route,
+ * honouring quick actions ("Reply with voice" / "Call back") when the tap
+ * carried one. The mapping itself lives in `~/services/notification-actions`.
+ */
+function routeFromPushData(data: unknown, actionIdentifier?: string | null): string | null {
+  return routeForNotification(data, actionIdentifier);
 }
 
 /* ------------------------------------------------------------------ *
@@ -479,17 +477,28 @@ function AuthGate(): React.ReactElement {
   useEffect(() => {
     if (!ready || !unlocked) return;
     const handled = new Set<string>();
-    const openResponse = (identifier: string, data: unknown): void => {
-      if (handled.has(identifier)) return;
-      handled.add(identifier);
-      const route = routeFromPushData(data);
+    const openResponse = (identifier: string, data: unknown, actionIdentifier?: string | null): void => {
+      const key = notificationResponseKey(identifier, actionIdentifier);
+      if (handled.has(key)) return;
+      handled.add(key);
+      const route = routeFromPushData(data, actionIdentifier);
       if (route) router.push(route);
     };
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      openResponse(response.notification.request.identifier, response.notification.request.content.data);
+      openResponse(
+        response.notification.request.identifier,
+        response.notification.request.content.data,
+        response.actionIdentifier,
+      );
     });
     void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) openResponse(response.notification.request.identifier, response.notification.request.content.data);
+      if (response) {
+        openResponse(
+          response.notification.request.identifier,
+          response.notification.request.content.data,
+          response.actionIdentifier,
+        );
+      }
     });
     return () => subscription.remove();
   }, [ready, unlocked, router]);

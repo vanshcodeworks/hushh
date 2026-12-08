@@ -1,5 +1,5 @@
 /**
- * `useDropPlayback(message)` — play one encrypted voice Drop.
+ * `useDropPlayback(message)`: play one encrypted voice Drop.
  *
  * This hook owns the whole playback lifecycle for a single message: it decrypts
  * through `~/features/audio/playback`, stages the plaintext in the cache directory,
@@ -10,7 +10,7 @@
  *   loading     downloading / verifying / decrypting / writing the temp file
  *   playing     audio is audible
  *   paused      audio is staged and stopped mid-Drop
- *   expired     `expiresAt` has passed — no download is attempted
+ *   expired     `expiresAt` has passed: no download is attempted
  *   unavailable the envelope has no wrapped key for this device (also the honest
  *               answer for Drops we sent, which are wrapped for the recipient only)
  *   consumed    a play-once Drop was played to the end and deleted

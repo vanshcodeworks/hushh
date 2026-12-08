@@ -7,6 +7,7 @@ export * from './CallActionButton';
 export * from './PlaybackControls';
 export * from './EncryptedBadge';
 export * from './RecordingIndicator';
+export * from './RecorderColumn';
 export * from './DurationLabel';
 export * from './EmptyState';
 export * from './ErrorState';

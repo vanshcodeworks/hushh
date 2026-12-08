@@ -1,7 +1,7 @@
 /**
  * Call detail. REST lifecycle (accept / reject / end) is real and always
  * available. Live WebRTC audio only runs when the root layout successfully wired
- * `configureCallSession` — when it did not, this screen says so instead of
+ * `configureCallSession`: when it did not, this screen says so instead of
  * pretending that audio is flowing.
  *
  * Visual treatment follows the Stitch "Tactile Bento" Active Encrypted Call
@@ -49,7 +49,7 @@ import type { Call } from '@hushh/contracts';
  * `~/components`, so the treatment below is built from design tokens only).
  * ------------------------------------------------------------------ */
 
-/** `m:ss`, tabular — the same shape the shared DurationLabel helper produces. */
+/** `m:ss`, tabular: the same shape the shared DurationLabel helper produces. */
 function formatDuration(ms: number): string {
   const totalSeconds = Math.max(0, Math.round(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -654,13 +654,8 @@ export default function CallRoute(): React.ReactElement {
   const verified = Boolean(call.identityVerified) && Boolean(peer?.verified) && !peer?.fingerprintChanged;
   const identityChanged = Boolean(peer?.fingerprintChanged);
 
-  const liveNotice = liveDeps
-    ? snapshot?.error
-      ? `Live audio: ${snapshot.error}`
-      : snapshot
-        ? `WebRTC: ${liveState} · quality ${snapshot.quality} · signaling ${snapshot.signaling}`
-        : ''
-    : 'Live audio is not available on this build: the crypto adapter did not initialise, so only the call record above is real.';
+  // Short friendly status only. Raw audio/signaling errors stay in logs.
+  const liveNotice = liveDeps ? (snapshot?.error ? "Audio hit a snag. Best to end and call back." : '') : '';
 
   const qualityLabel = liveConnected
     ? snapshot?.quality === 'poor'
@@ -675,7 +670,7 @@ export default function CallRoute(): React.ReactElement {
   const statusLine = ended
     ? `${call.status}${call.endReason ? ` · ${call.endReason}` : ''}`
     : liveConnected
-      ? formatDuration(seconds * 1000)
+      ? `Connected · ${formatDuration(seconds * 1000)}`
       : ringing
         ? call.direction === 'outgoing'
           ? 'calling…'
@@ -694,13 +689,10 @@ export default function CallRoute(): React.ReactElement {
       ? theme.colors.success
       : theme.colors.onSurfaceVariant;
   const trustDetail = identityChanged
-    ? 'Trust Check: your contact’s fingerprint changed after you verified it, so this call is not verified.'
+    ? 'Trust Check: fingerprint changed. Not verified.'
     : verified
-      ? 'Trust Check: the DTLS fingerprint for this call was compared with the identity you verified.'
-      : 'Trust Check: fingerprints have not been compared for this call, so the identity is not verified.';
-
-  const groupCallState = stateOf('FEATURE_GROUP_CALLS');
-  const groupEnabled = groupCallState !== 'disabled';
+      ? 'Trust Check: fingerprints match. Verified.'
+      : 'Trust Check: not compared yet.';
 
   const peerName = peer?.displayName ?? (call.direction === 'outgoing' ? 'calling…' : 'incoming call');
 
@@ -768,9 +760,7 @@ export default function CallRoute(): React.ReactElement {
                 maxWidth: 320,
               }}
             >
-              {peer
-              ? `Leave an explicit encrypted voicemail for ${peerName}. Nothing is recorded unless you tap below.`
-              : 'Leave an explicit encrypted voicemail. Nothing is recorded unless you tap below.'}
+              {peer ? `Send ${peerName} a voice note instead.` : 'Send a voice note instead.'}
             </Text>
             <Text
               allowFontScaling
@@ -804,7 +794,7 @@ export default function CallRoute(): React.ReactElement {
               allowFontScaling
               style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
             >
-              This caller is not in your circle, so there is nowhere to record a voicemail for.
+              Not in your Circle, so no voicemail yet.
             </Text>
           )}
           <PressableScale
@@ -909,9 +899,6 @@ export default function CallRoute(): React.ReactElement {
           </Text>
 
           <NoticeBanner text={notice ?? liveNotice} tone={notice ? 'warn' : 'info'} />
-          {isEnabled('FEATURE_CALLS') ? null : (
-            <NoticeBanner text="Calling is gated by the FEATURE_CALLS rollout state." tone="warn" />
-          )}
         </View>
       </View>
 
@@ -960,7 +947,7 @@ export default function CallRoute(): React.ReactElement {
               mark={muted ? 'mic-off' : 'mic'}
               active={muted}
               disabled={!liveDeps}
-              hint={liveDeps ? undefined : 'live audio is not wired in this build'}
+              hint={liveDeps ? undefined : 'audio not live here yet'}
               onPress={() => {
                 void sessionRef.current?.setMuted(!muted);
               }}
@@ -970,7 +957,7 @@ export default function CallRoute(): React.ReactElement {
               mark="volume"
               active={speakerOn}
               disabled={!liveDeps}
-              hint={liveDeps ? undefined : 'live audio is not wired in this build'}
+              hint={liveDeps ? undefined : 'audio not live here yet'}
               onPress={() => {
                 void sessionRef.current?.toggleSpeaker();
               }}
@@ -985,7 +972,7 @@ export default function CallRoute(): React.ReactElement {
                   ? budsActive
                     ? 'audio is routed to your bluetooth buds'
                     : 'route audio to bluetooth'
-                  : 'live audio is not wired in this build'
+                  : 'audio not live here yet'
               }
               onPress={() => {
                 void sessionRef.current?.selectAudioRoute('bluetooth');
@@ -1011,27 +998,7 @@ export default function CallRoute(): React.ReactElement {
               allowFontScaling
               style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
             >
-              Live audio is not wired in this build, so mute, speaker and audio-route controls stay disabled. End is a
-              real call-record action.
-            </Text>
-          )}
-          {groupEnabled ? (
-            <PressableScale
-              label="group calls are not wired yet — open private rooms"
-              onPress={() => router.push('/rooms')}
-              style={[styles.widePill, { backgroundColor: theme.colors.surfaceElevated }]}
-            >
-              <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onSurfaceElevated }}>
-                Group calls · open rooms
-              </Text>
-            </PressableScale>
-          ) : (
-            <Text
-              allowFontScaling
-              style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
-            >
-              Group calls are not enabled in this build ({'FEATURE_GROUP_CALLS'}: {groupCallState}). Private rooms are
-              the group space until then.
+              Audio isn't live here yet. End still works.
             </Text>
           )}
         </Card>

@@ -4,8 +4,12 @@
  * Lists favourite contacts with per-contact `call:{contactId}` and `drop:{contactId}`
  * actions. Those targets are mapped to deep links in `src/widgets/bridge.ts`:
  * `hushh://call/:contactId` opens the call flow, `hushh://widget/record/:contactId`
- * starts a Drop. Nothing is executed here — the isolated widget runtime has no network,
- * no microphone and no key material.
+ * opens the conversation recorder primed for that contact. Each row shows the
+ * cached avatar (or initials monogram) and the contact's availability label
+ * ("available" / "busy" / "offline" / "unavailable") pushed by `sync.ts`.
+ * Nothing is executed here — the isolated widget runtime has no network,
+ * no microphone and no key material. Colours mirror the dark palette in
+ * `src/theme/tokens.ts` (in-file copy; the runtime cannot import it).
  *
  * ISOLATED RUNTIME CONTRACT (expo-widgets, Android):
  * - The `'widget'` directive is mandatory.
@@ -23,6 +27,8 @@ export interface FavouriteWidgetContact {
   /** File path inside `widgetsDirectory`; empty string renders a monogram placeholder. */
   avatarPath: string;
   available: boolean;
+  /** "available" | "busy" | "offline" | "unavailable" — richer than the boolean ring. */
+  availabilityLabel: string;
 }
 
 export interface FavouritesWidgetProps {
@@ -142,7 +148,11 @@ const FavouriteContactsWidget = (props: FavouritesWidgetProps) => {
                         </Text>
                         <Spacer modifiers={[height(2)]} />
                         <Text color={item.available ? colors.accent : colors.textSecondary} maxLines={1}>
-                          {item.available ? 'available' : 'offline'}
+                          {typeof item.availabilityLabel === 'string' && item.availabilityLabel.length > 0
+                            ? item.availabilityLabel
+                            : item.available
+                              ? 'available'
+                              : 'offline'}
                         </Text>
                       </Column>
                       <ActionButton

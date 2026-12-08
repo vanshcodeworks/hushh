@@ -3,7 +3,7 @@
  * with the `qrcode` package and renders the module matrix with react-native-svg.
  * The payload is shown as text too, so it can be read out loud.
  *
- * Visual system: "Tactile Bento" — see docs/design/stitch/hushh_design_system.md.
+ * Visual system: "Tactile Bento": see docs/design/stitch/hushh_design_system.md.
  */
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -369,7 +369,7 @@ export default function QrRoute(): React.ReactElement {
 
   const notice = cryptoReady
     ? ''
-    : 'Your identity keys are unavailable in this build, so the QR below still carries your stored identity fingerprint.';
+    : 'QR uses your saved fingerprint.';
 
   const payload: QrInvitePayload | null = useMemo(() => {
     const user = me.data;
@@ -428,27 +428,22 @@ export default function QrRoute(): React.ReactElement {
             <View style={styles.qrWrap}>
               <QrImage payload={encoded} />
             </View>
-            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
-              Let someone scan this in person. It carries only your username, display name and identity fingerprint —
-              never a phone number and never your contacts.
-            </Text>
-            <View
-              style={[
-                styles.payloadBox,
-                {
-                  borderColor: theme.colors.outlineVariant,
-                  backgroundColor: theme.colors.surfaceElevated,
-                  borderRadius: theme.radius.md,
-                  padding: theme.spacing.md,
-                },
-              ]}
+            <Text
+              allowFontScaling
+              accessibilityRole="header"
+              style={{ ...theme.typography['title-md'], color: theme.colors.onSurface, textAlign: 'center' }}
             >
-              <Text allowFontScaling selectable numberOfLines={4} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-                {encoded}
-              </Text>
-            </View>
-            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-              widgets rollout: {stateOf('FEATURE_WIDGETS')} · calls rollout: {stateOf('FEATURE_CALLS')}
+              Show this to a friend
+            </Text>
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
+              They scan, you connect. No phone number needed.
+            </Text>
+            <Text
+              allowFontScaling
+              selectable
+              style={{ ...theme.typography['mono-md'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
+            >
+              @{payload.username}
             </Text>
           </>
         ) : null}

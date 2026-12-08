@@ -3,6 +3,7 @@ import {
   CreateMessageRequestSchema,
   ListMessagesQuerySchema,
   MessageSchema,
+  PinMessageRequestSchema,
   ReactionRequestSchema,
   ReceiptRequestSchema,
   type CreateMessageRequest,
@@ -46,6 +47,12 @@ export async function getMessage(id: string): Promise<Message> {
 export async function sendReceipt(id: string, receipt: ReceiptRequest): Promise<void> {
   const body = ReceiptRequestSchema.parse(receipt);
   await apiRequest({ method: 'POST', path: `/drops/${id}/receipt`, body });
+}
+
+/** Pin/unpin a room Drop (server rejects non-room Drops and non-members). */
+export async function pinMessage(id: string, pinned: boolean): Promise<Message> {
+  const body = PinMessageRequestSchema.parse({ pinned });
+  return apiRequest({ method: 'POST', path: `/drops/${id}/pin`, body, schema: MessageSchema });
 }
 
 export async function reactToMessage(id: string, reaction: ReactionRequest): Promise<Message> {

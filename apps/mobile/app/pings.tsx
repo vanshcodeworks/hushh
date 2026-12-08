@@ -67,7 +67,7 @@ function formatDuration(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-/** "14m ago", "3h ago", "2d ago" — no fake precision. */
+/** "14m ago", "3h ago", "2d ago": no fake precision. */
 function relativeTime(iso: string): string {
   const delta = Date.now() - new Date(iso).getTime();
   const minutes = Math.round(delta / 60_000);
@@ -390,7 +390,7 @@ export default function PingsRoute(): React.ReactElement {
         });
         setNotice({
           text: outcome.queued
-            ? `${kind === 'ping' ? 'Ping' : 'Voicemail'} queued on this device — ${outcome.label}.`
+            ? `${kind === 'ping' ? 'Ping' : 'Voicemail'} queued on this device: ${outcome.label}.`
             : `${kind === 'ping' ? 'Ping' : 'Voicemail'} ${outcome.label.toLowerCase()} to ${recipient.displayName}.`,
           tone: 'info',
         });
@@ -473,7 +473,7 @@ export default function PingsRoute(): React.ReactElement {
 
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
-          Tap a friend to send an instant 2–10s Ping · {stateOf('FEATURE_PINGS')}
+          Tap a friend. Instant 2-10s Ping.
         </Text>
 
         {contacts.offline ? (
@@ -557,7 +557,7 @@ export default function PingsRoute(): React.ReactElement {
             onPressIn={() => {
               if (!recipient) {
                 setNotice({
-                  text: 'Choose a contact first — a take recorded with nobody to encrypt it for cannot be saved.',
+                  text: 'Choose a contact first: a take recorded with nobody to encrypt it for cannot be saved.',
                   tone: 'warn',
                 });
                 return;
@@ -711,7 +711,7 @@ export default function PingsRoute(): React.ReactElement {
             </Text>
             {calls.offline ? (
               <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
-                Call history needs the network. Reconnect to see who called — recording a voicemail still works, it just
+                Call history needs the network. Reconnect to see who called: recording a voicemail still works, it just
                 cannot be delivered until you are back online.
               </Text>
             ) : (
@@ -858,8 +858,7 @@ function ReceivedPing({
     return (
       <Card>
         <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
-          No received Pings yet. When someone sends you one it lands here with its real duration — nothing is
-          transcribed and nothing plays automatically.
+          No Pings yet. They'll land here when someone sends one.
         </Text>
       </Card>
     );

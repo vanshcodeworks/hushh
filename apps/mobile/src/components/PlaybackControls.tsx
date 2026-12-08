@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  track: { flex: 1, height: 32, justifyContent: 'center' },
+  track: { flex: 1, minWidth: 0, height: 32, justifyContent: 'center', overflow: 'hidden' },
   meta: { alignItems: 'flex-end', gap: 6 },
   rate: {
     borderWidth: 1,

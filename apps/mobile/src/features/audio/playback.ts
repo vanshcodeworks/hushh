@@ -1,13 +1,13 @@
 /**
- * Encrypted voice Drop playback — the non-React core.
+ * Encrypted voice Drop playback: the non-React core.
  *
  * Pipeline for one Drop. Every step is real and every failure is reported with a
  * typed reason so a screen can show the honest state instead of a generic error:
  *
- *   1. expiry check against `message.expiresAt` — an expired Drop is never downloaded
+ *   1. expiry check against `message.expiresAt`: an expired Drop is never downloaded
  *   2. `getDownloadUrl(objectId)` → presigned URL for the opaque object
  *   3. `fetch()` that URL → the envelope JSON that the sender's outbox uploaded
- *   4. `EncryptedEnvelopeSchema.parse` — the wire bytes are never trusted
+ *   4. `EncryptedEnvelopeSchema.parse`: the wire bytes are never trusted
  *   5. is there a wrapped key for *this* device? If not, stop: the Drop is not for
  *      this device (this is also the honest answer for Drops we sent, because we
  *      only wrap for the recipient's devices)

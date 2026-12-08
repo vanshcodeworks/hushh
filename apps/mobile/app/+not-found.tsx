@@ -51,7 +51,7 @@ export default function NotFoundRoute(): React.ReactElement {
         allowFontScaling
         style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
       >
-        The link may be old or the screen may have moved. Nothing has been lost —
+        The link may be old or the screen may have moved. Nothing has been lost , 
         head back home and try again.
       </Text>
       <Text

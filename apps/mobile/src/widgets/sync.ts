@@ -1,5 +1,5 @@
 /**
- * Widget snapshot sync — the module that finally fills the widgets with data.
+ * Widget snapshot sync: the module that finally fills the widgets with data.
  *
  * `src/widgets/bridge.ts` was the only app↔widget boundary, but nothing ever called
  * `updateInbox` / `updateFavourites` / `updateQuickVoice`, so every widget rendered its
@@ -10,9 +10,10 @@
  * --------------
  * | Widget | Source of truth | Notes |
  * |---|---|---|
- * | `VoiceInboxWidget` | newest **incoming** Drop + its sender | `unread` comes from `readAt === null`. `playing` / `progress` are always `false` / `0` (see "Honest placeholders" below). |
- * | `FavouriteContactsWidget` | contacts with `isFavourite` and not `isBlocked` | `available` comes from `contact.availability === 'available'`. |
- * | `QuickVoiceWidget` | the selected quick-voice contact | Selection is persisted in the secure store; `setQuickVoiceContactId` sets it. |
+ * | `VoiceInboxWidget` | newest **incoming** Drop/Ping + its sender | `messageId` drives the `play:`/`reply:` targets; `unreadCount` counts unread incoming messages **within the scanned page** (`INBOX_SCAN_LIMIT`), presented as such. `playing` / `progress` are always `false` / `0` (see "Honest placeholders" below). |
+ * | `FavouriteContactsWidget` | contacts with `isFavourite` and not `isBlocked` | `available` comes from `contact.availability === 'available'`; `availabilityLabel` distinguishes busy/hidden. |
+ * | `QuickVoiceWidget` | the selected quick-voice contact | Selection is persisted in the secure store; `setQuickVoiceContactId` sets it. `contactId` drives the `record:` target. |
+ * | `PresenceWidget` | own profile (`getMe`) | Availability shown as-is; the `presence:cycle` button calls `updateMe` from the interaction handler below: only while the app process is alive (Android broadcast limitation, see `bridge.ts`). |
  *
  * WHAT IT NEVER PUSHES
  * -------------------
@@ -55,7 +56,7 @@ import type { Contact, RealtimeEvent } from '@hushh/contracts';
 import * as SecureStore from 'expo-secure-store';
 import { Directory, File } from 'expo-file-system';
 import { widgetsDirectory } from 'expo-widgets';
-import { getMe } from '~/services/auth';
+import { getMe, updateMe } from '~/services/auth';
 import { isOnline } from '~/services/api-client';
 import { listContacts } from '~/services/contacts';
 import { listMessages } from '~/services/messages';
@@ -65,9 +66,11 @@ import {
   onWidgetInteraction,
   updateFavourites,
   updateInbox,
+  updatePresence,
   updateQuickVoice,
   type FavouriteWidgetContact,
 } from './bridge';
+import { WIDGET_TARGETS, availabilityLabelForWidget, kindLabelForWidget, nextAvailability, summarizeInbox } from './logic';
 
 /* ------------------------------------------------------------------ *
  * Constants
@@ -244,7 +247,7 @@ async function loadQuickVoiceSelection(): Promise<string | null> {
 }
 
 /**
- * Set the contact the Quick Voice widget records to. No screen calls this yet — the
+ * Set the contact the Quick Voice widget records to. No screen calls this yet: the
  * selection is still a resolved default (see `resolveQuickVoiceContact`), and this is the
  * setter a conversation screen should call once a user picks a quick-voice target.
  */
@@ -317,14 +320,25 @@ function safeUpdate(update: () => void, widget: string): void {
 export async function pushEmptyWidgets(): Promise<void> {
   if (Platform.OS !== 'android') return;
   safeUpdate(
-    () => updateQuickVoice({ contactName: '', contactAvatarPath: '', recording: false, durationSeconds: 0 }),
+    () =>
+      updateQuickVoice({
+        contactId: '',
+        contactName: '',
+        contactAvatarPath: '',
+        availabilityLabel: '',
+        recording: false,
+        durationSeconds: 0,
+      }),
     'QuickVoiceWidget',
   );
   safeUpdate(
     () =>
       updateInbox({
+        messageId: '',
         senderName: '',
         senderAvatarPath: '',
+        kindLabel: 'Drop',
+        unreadCount: 0,
         durationSeconds: 0,
         unread: false,
         playing: false,
@@ -333,6 +347,10 @@ export async function pushEmptyWidgets(): Promise<void> {
     'VoiceInboxWidget',
   );
   safeUpdate(() => updateFavourites([]), 'FavouriteContactsWidget');
+  safeUpdate(
+    () => updatePresence({ displayName: '', status: '', availability: 'hidden', avatarPath: '' }),
+    'PresenceWidget',
+  );
 }
 
 /**
@@ -364,6 +382,21 @@ export async function pushWidgetSnapshots(): Promise<void> {
 
     const meId = me?.id ?? null;
 
+    /* --- Presence (own availability) -------------------------------------- */
+    if (me) {
+      const ownAvatarPath = await cachedAvatarPath(me.id, me.avatarUrl);
+      safeUpdate(
+        () =>
+          updatePresence({
+            displayName: me.displayName,
+            status: me.status ?? '',
+            availability: me.availability,
+            avatarPath: ownAvatarPath,
+          }),
+        'PresenceWidget',
+      );
+    }
+
     /* --- Favourites ------------------------------------------------------- */
     if (contacts) {
       const favourites = favouritesOf(contacts);
@@ -374,6 +407,7 @@ export async function pushWidgetSnapshots(): Promise<void> {
           name: contact.displayName,
           avatarPath: await cachedAvatarPath(contact.id, contact.avatarUrl),
           available: contact.availability === 'available',
+          availabilityLabel: availabilityLabelForWidget(contact.availability),
         });
       }
       safeUpdate(() => updateFavourites(rows), 'FavouriteContactsWidget');
@@ -386,8 +420,10 @@ export async function pushWidgetSnapshots(): Promise<void> {
       safeUpdate(
         () =>
           updateQuickVoice({
+            contactId: quickVoice ? quickVoice.id : '',
             contactName: quickVoice ? quickVoice.displayName : '',
             contactAvatarPath: quickVoiceAvatarPath,
+            availabilityLabel: quickVoice ? availabilityLabelForWidget(quickVoice.availability) : '',
             recording: false,
             durationSeconds: 0,
           }),
@@ -397,16 +433,19 @@ export async function pushWidgetSnapshots(): Promise<void> {
 
     /* --- Inbox ------------------------------------------------------------ */
     if (page) {
-      const incoming = page.items
-        .filter((message) => (meId === null ? true : message.senderId !== meId))
-        .sort((left, right) => (left.createdAt < right.createdAt ? 1 : -1));
-      const latest = incoming[0];
+      // `unreadCount` is scoped to this scanned page (INBOX_SCAN_LIMIT rows):
+      // it is the count of unread incoming messages we actually fetched, not a
+      // server-wide total the API does not expose here.
+      const { latest, unreadCount } = summarizeInbox(page.items, meId);
       if (!latest) {
         safeUpdate(
           () =>
             updateInbox({
+              messageId: '',
               senderName: '',
               senderAvatarPath: '',
+              kindLabel: 'Drop',
+              unreadCount,
               durationSeconds: 0,
               unread: false,
               playing: false,
@@ -420,8 +459,11 @@ export async function pushWidgetSnapshots(): Promise<void> {
         safeUpdate(
           () =>
             updateInbox({
+              messageId: latest.id,
               senderName: sender ? sender.displayName : UNKNOWN_SENDER_LABEL,
               senderAvatarPath,
+              kindLabel: kindLabelForWidget(latest.kind),
+              unreadCount,
               durationSeconds: Math.max(0, Math.round(latest.durationMs / 1000)),
               unread: latest.readAt === null,
               playing: false,
@@ -465,7 +507,7 @@ async function runPush(): Promise<void> {
 
 /**
  * Ask for a push, coalescing bursts. `delayMs = 0` pushes as soon as the current task,
- * if any, is done — used for foreground transitions and explicit requests.
+ * if any, is done: used for foreground transitions and explicit requests.
  */
 export function requestWidgetPush(delayMs: number = PUSH_DEBOUNCE_MS): void {
   if (pushTimer) clearTimeout(pushTimer);
@@ -503,6 +545,30 @@ const SYNCABLE_EVENT_TYPES: ReadonlySet<RealtimeEvent['type']> = new Set([
 ]);
 
 /**
+ * Cycle own availability one step (available → busy → hidden → available) via
+ * the existing `updateMe` service, then re-push snapshots so the Presence
+ * widget renders the server-confirmed value.
+ *
+ * Reachable only from a widget tap while the app process is alive: on
+ * Android expo-widgets buttons are broadcasts forwarded to JS only in that
+ * case (see `bridge.ts`). A tap with the app killed is lost: the widget
+ * intentionally does not change its label locally, so it can never claim an
+ * availability the server has not confirmed. Never throws.
+ */
+export async function cycleOwnAvailability(): Promise<void> {
+  try {
+    if (!getAccessToken()) return;
+    const me = await getMe();
+    const next = nextAvailability(me.availability);
+    if (next === me.availability) return;
+    await updateMe({ availability: next });
+    requestWidgetPush(0);
+  } catch (error) {
+    console.warn('[widgets] presence cycle failed', error);
+  }
+}
+
+/**
  * Subscribe to everything that can change a widget snapshot for as long as the app
  * process is alive. Returns the unsubscribe function (used as an effect cleanup).
  *
@@ -525,7 +591,14 @@ export function startWidgetSync(): () => void {
   // Widget button presses: the bridge maps the target to a hushh:// deep link
   // and opens it itself; subscribing here is what makes taps do anything when
   // the app process is already alive (nothing else ever subscribed).
-  const widgetInteractionSubscription = onWidgetInteraction(() => undefined);
+  // `presence:cycle` has no deep link by design: it is handled here with a
+  // real `updateMe` call, then the snapshot is re-pushed so the widget shows
+  // the server-confirmed value (never a locally flipped guess).
+  const widgetInteractionSubscription = onWidgetInteraction((interaction) => {
+    if (interaction.target === WIDGET_TARGETS.presenceCycle) {
+      void cycleOwnAvailability();
+    }
+  });
 
   // A cold start would otherwise leave the widgets showing the placeholder until the
   // first Drop arrives. This also warms the avatar cache.

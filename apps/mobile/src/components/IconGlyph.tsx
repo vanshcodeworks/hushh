@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 /**
- * IconGlyph — a tiny, dependency-free glyph set drawn entirely with Views
+ * IconGlyph: a tiny, dependency-free glyph set drawn entirely with Views
  * (borders, border radii and transforms). No icon font, no SVG. Shapes are
  * defined against a normalized `size` box so they stay crisp at any dp.
  *

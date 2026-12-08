@@ -4,7 +4,7 @@
  * from the one already stored for that contact the screen says "identity
  * changed" instead of silently accepting it.
  *
- * Visual system: "Tactile Bento" — see docs/design/stitch/hushh_design_system.md.
+ * Visual system: "Tactile Bento": see docs/design/stitch/hushh_design_system.md.
  */
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -391,8 +391,8 @@ export default function ScanRoute(): React.ReactElement {
           title="camera access needed"
           message={
             permission.canAskAgain
-              ? 'HUSSH needs the camera to read an invite QR. The camera is only used here and nothing is recorded.'
-              : 'Camera access is blocked in system settings. Open HUSSH settings to allow it; nothing else can grant it.'
+              ? 'Camera is only for scanning QRs. Nothing is recorded.'
+              : 'Camera is off in system settings. Turn it on there.'
           }
           actionLabel={permission.canAskAgain ? 'allow camera' : 'back'}
           onAction={() => {
@@ -420,7 +420,7 @@ export default function ScanRoute(): React.ReactElement {
 
       <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
-          Point the camera at someone's HUSSH invite QR. The camera is only used here, and only QR payloads are read —
+          Point the camera at someone's HUSSH invite QR. The camera is only used here, and only QR payloads are read , 
           nothing else is captured or stored.
         </Text>
 

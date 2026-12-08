@@ -90,7 +90,7 @@ export default function PermissionsRoute(): React.ReactElement {
         },
       ]}
     >
-      <OnboardingHeader step="STEP 5 OF 5" onBack={() => router.back()} />
+      <OnboardingHeader step="4 of 4" onBack={() => router.back()} />
 
       {step === 'microphone' ? (
         <PermissionScreen
@@ -128,7 +128,7 @@ export default function PermissionsRoute(): React.ReactElement {
               allowFontScaling
               style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
             >
-              HUSSH opens now. You can record a Drop straight away, or pick up where you left off.
+              You're in. You can record right away.
             </Text>
           </View>
 
@@ -186,8 +186,7 @@ export default function PermissionsRoute(): React.ReactElement {
             allowFontScaling
             style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
           >
-            Recording a Drop will ask for the microphone again if it is still missing. Notifications only
-            ever say that something arrived, never what it contains.
+            Skipped one? We'll ask again when you need it.
           </Text>
 
           {error ? (

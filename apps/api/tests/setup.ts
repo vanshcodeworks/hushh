@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -15,8 +15,11 @@ import { LocalMediaStore } from '../src/lib/storage.js';
 export async function createTestApp(overrides: { env?: Record<string, string> } = {}) {
   const raw = new PGlite();
   const dir = fileURLToPath(new URL('../../../packages/database/drizzle', import.meta.url));
-  const sql = await readFile(join(dir, '0000_init.sql'), 'utf8');
-  await raw.exec(sql);
+  // Apply every migration in order (same set migrate.ts applies in prod), so a
+  // new migration cannot silently drift from what integration tests exercise.
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    await raw.exec(await readFile(join(dir, file), 'utf8'));
+  }
   const db = createPgliteDb(raw);
 
   const media = await LocalMediaStore.open(mkdtempSync(join(tmpdir(), 'hushh-test-')));

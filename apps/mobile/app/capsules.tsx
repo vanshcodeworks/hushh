@@ -3,10 +3,10 @@
  * reschedule and cancel are real service calls; a new capsule records real
  * audio, encrypts it on this device, uploads the ciphertext and creates the
  * capsule with the device's IANA timezone. There is no offline queue for
- * capsules — the screen says so instead of pretending a recording made offline
+ * capsules: the screen says so instead of pretending a recording made offline
  * will arrive on time.
  *
- * Visual system: "Tactile Bento" — see
+ * Visual system: "Tactile Bento": see
  * docs/design/stitch/k._capsules_scheduled_voice/code.html.
  */
 import React, { useEffect, useMemo, useState } from 'react';
@@ -328,6 +328,7 @@ function RecordButton({
   onPressOut,
   onLongPress,
   onCancel,
+  onSend,
 }: {
   state: VoiceButtonState;
   durationMs: number;
@@ -336,6 +337,7 @@ function RecordButton({
   onPressOut: () => void;
   onLongPress: () => void;
   onCancel: () => void;
+  onSend: () => void;
 }): React.ReactElement {
   const theme = useTheme();
   const recording = state === 'recording' || state === 'locked';
@@ -377,7 +379,12 @@ function RecordButton({
           ? formatDuration(durationMs)
           : `hold to record · ${Math.round(CAPSULE_MIN_MS / 1000)}–${Math.round(CAPSULE_MAX_MS / 1000)}s`}
       </Text>
-      {recording ? <Pill label="cancel take" tone="neutral" onPress={onCancel} /> : null}
+      {recording ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+          <Pill label="cancel take" tone="neutral" onPress={onCancel} />
+          <Pill label="send capsule now" tone="primary" onPress={onSend} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -656,7 +663,7 @@ export default function CapsulesRoute(): React.ReactElement {
     setSending(true);
     try {
       // Step 1 of 2: the ciphertext object. If this succeeds and the capsule is
-      // not created, the user is told exactly that — never "scheduled".
+      // not created, the user is told exactly that: never "scheduled".
       const objectId = await uploadEncryptedAudio(recording.envelope, `capsule-${capsuleId}`);
       try {
         const capsule = await createCapsule({
@@ -680,13 +687,13 @@ export default function CapsulesRoute(): React.ReactElement {
         capsules.reload();
       } catch (cause) {
         setNotice({
-          text: `${errorMessage(cause)} — the encrypted audio was uploaded but the capsule was not created, so nothing is scheduled.`,
+          text: `${errorMessage(cause)} Nothing was scheduled.`,
           tone: 'warn',
         });
       }
     } catch (cause) {
       setNotice({
-        text: `${errorMessage(cause)} — nothing was uploaded or scheduled.`,
+        text: `${errorMessage(cause)}: nothing was uploaded or scheduled.`,
         tone: 'warn',
       });
     } finally {
@@ -781,8 +788,8 @@ export default function CapsulesRoute(): React.ReactElement {
         <Banner text={noticeText} tone={noticeTone} />
 
         <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-          rollout state: {stateOf('FEATURE_CAPSULES')} · device timezone: {zone.timezone}
-          {zone.exact ? '' : ' (unresolved — UTC used)'}
+          timezone: {zone.timezone}
+          {zone.exact ? '' : ' (using UTC)'}
         </Text>
 
         {/* ---- Availability ---- */}
@@ -792,8 +799,8 @@ export default function CapsulesRoute(): React.ReactElement {
           </Text>
           <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
             {cryptoReady
-              ? 'Record a capsule, choose a recipient and a delivery moment. The audio is encrypted on this device and uploaded as ciphertext; the capsule is created on the server immediately, so this needs the network.'
-              : 'A Capsule carries encrypted audio. The crypto adapter is not exposed by this build, so new capsules cannot be created here. Existing ones can still be rescheduled or cancelled.'}
+              ? 'Pick a person and a moment. Needs network to send.'
+              : "Capsules aren't available here yet. Existing ones still work."}
           </Text>
           {!cryptoReady ? (
             <Pill
@@ -804,7 +811,7 @@ export default function CapsulesRoute(): React.ReactElement {
           ) : null}
           {!online ? (
             <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.error }}>
-              You are offline. Capsules cannot be scheduled or listed right now — recording below is disabled because
+              You are offline. Capsules cannot be scheduled or listed right now: recording below is disabled because
               there is no offline queue for capsules. Pings and Drops still queue locally.
             </Text>
           ) : null}
@@ -1025,8 +1032,7 @@ export default function CapsulesRoute(): React.ReactElement {
             </Text>
 
             <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-              Record {Math.round(CAPSULE_MIN_MS / 1000)}–{Math.round(CAPSULE_MAX_MS / 1000)} seconds. The recording is
-              encrypted on this device before anything is uploaded.
+              Record {Math.round(CAPSULE_MIN_MS / 1000)}-{Math.round(CAPSULE_MAX_MS / 1000)} seconds. Encrypted on device.
             </Text>
 
             {recorder.micBlocked ? (
@@ -1044,7 +1050,7 @@ export default function CapsulesRoute(): React.ReactElement {
                 onPressIn={() => {
                   if (!recipient) {
                     setNotice({
-                      text: 'Choose a recipient first — a take recorded with nobody to encrypt it for cannot be saved.',
+                      text: 'Choose a recipient first: a take recorded with nobody to encrypt it for cannot be saved.',
                       tone: 'warn',
                     });
                     return;
@@ -1056,6 +1062,7 @@ export default function CapsulesRoute(): React.ReactElement {
                 }}
                 onLongPress={recorder.lock}
                 onCancel={recorder.cancel}
+                onSend={() => void recorder.send()}
               />
               <Levels values={recorder.levels} />
             </View>
@@ -1201,7 +1208,7 @@ export default function CapsulesRoute(): React.ReactElement {
                 </Text>
                 <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
                   @{contact.username}
-                  {contact.fingerprintChanged ? ' · identity changed — verify again' : ''}
+                  {contact.fingerprintChanged ? ' · identity changed: verify again' : ''}
                 </Text>
               </View>
             </Tappable>

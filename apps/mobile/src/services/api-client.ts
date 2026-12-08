@@ -210,9 +210,31 @@ export async function apiRequest(options: RequestOptions): Promise<unknown> {
   return parsed.data;
 }
 
+/**
+ * Short, human, UI-safe error lines. Raw exception/server text never reaches
+ * the UI: network failures read as offline, validation dumps and long
+ * messages collapse to one line. Details stay in logs/console.
+ */
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return 'Something went wrong.';
+  if (!(error instanceof Error)) return "Couldn't do that. Try again.";
+  const message = error.message ?? '';
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('network request failed') ||
+    lower.includes('network error') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('networkinformation') ||
+    lower.includes('no connection')
+  ) {
+    return "You're offline. Try again when you're back.";
+  }
+  if (error.name === 'ZodError' || lower.includes('invalid_type') || lower.includes('invalid input')) {
+    return "That didn't look right. Try again.";
+  }
+  if (message.length === 0 || message.length > 120 || message.startsWith('[')) {
+    return "Couldn't do that. Try again.";
+  }
+  return message;
 }
 
 export function errorCode(error: unknown): string | undefined {

@@ -14,6 +14,13 @@ export interface VoiceButtonProps {
   onPressOut: () => void;
   onLongPress?: () => void;
   onCancel: () => void;
+  /**
+   * Stop-and-send for the explicit side action shown while recording/locked.
+   * When omitted, only Cancel flanks the button (release-to-send still works).
+   */
+  onSend?: () => void;
+  /** Label for the side send action (e.g. "send drop"). */
+  sendLabel?: string;
   /** Current recording duration in ms, shown inside the ring. */
   durationMs?: number;
   accessibilityLabel?: string;
@@ -31,6 +38,8 @@ export function VoiceButton({
   onPressOut,
   onLongPress,
   onCancel,
+  onSend,
+  sendLabel = 'send recording',
   durationMs = 0,
   accessibilityLabel,
   testID,
@@ -38,6 +47,7 @@ export function VoiceButton({
   const theme = useTheme();
   const { animatedStyle, onPressIn: scaleIn, onPressOut: scaleOut } = usePressScale();
   const cancelScale = usePressScale();
+  const sendScale = usePressScale();
   const ring = useSharedValue(0);
   const ringScale = useSharedValue(1);
   const live = state === 'recording' || state === 'locked';
@@ -73,6 +83,35 @@ export function VoiceButton({
 
   return (
     <View style={styles.wrap}>
+      <View style={styles.sideSlot}>
+        {live ? (
+          <AnimatedPressable
+            accessibilityRole="button"
+            accessibilityLabel="cancel recording"
+            testID={testID ? `${testID}-cancel` : undefined}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              onCancel();
+            }}
+            onPressIn={cancelScale.onPressIn}
+            onPressOut={cancelScale.onPressOut}
+            style={[
+              styles.sideAction,
+              {
+                borderColor: theme.colors.outlineVariant,
+                borderRadius: theme.radius.full,
+                minHeight: theme.touch.minTarget,
+              },
+              cancelScale.animatedStyle,
+            ]}
+          >
+            <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.onSurfaceVariant }]}>
+              cancel
+            </Text>
+          </AnimatedPressable>
+        ) : null}
+      </View>
+
       <View style={styles.haloWrap}>
         <Animated.View
           pointerEvents="none"
@@ -118,38 +157,44 @@ export function VoiceButton({
         </AnimatedPressable>
       </View>
 
-      {state !== 'idle' ? (
-        <AnimatedPressable
-          accessibilityRole="button"
-          accessibilityLabel="cancel recording"
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            onCancel();
-          }}
-          onPressIn={cancelScale.onPressIn}
-          onPressOut={cancelScale.onPressOut}
-          style={[
-            styles.cancel,
-            {
-              borderColor: theme.colors.outlineVariant,
-              borderRadius: theme.radius.full,
-              minHeight: theme.touch.minTarget,
-            },
-            cancelScale.animatedStyle,
-          ]}
-        >
-          <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.onSurfaceVariant }]}>
-            cancel
-          </Text>
-        </AnimatedPressable>
-      ) : null}
+      <View style={[styles.sideSlot, styles.sideSlotRight]}>
+        {live && onSend ? (
+          <AnimatedPressable
+            accessibilityRole="button"
+            accessibilityLabel={sendLabel}
+            testID={testID ? `${testID}-send` : undefined}
+            onPress={() => {
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              onSend();
+            }}
+            onPressIn={sendScale.onPressIn}
+            onPressOut={sendScale.onPressOut}
+            style={[
+              styles.sideAction,
+              styles.sendAction,
+              {
+                backgroundColor: theme.colors.primary,
+                borderRadius: theme.radius.full,
+                minHeight: theme.touch.minTarget,
+              },
+              sendScale.animatedStyle,
+            ]}
+          >
+            <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.onPrimary }]}>
+              send
+            </Text>
+          </AnimatedPressable>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center' },
-  haloWrap: { alignItems: 'center', justifyContent: 'center' },
+  wrap: { flexDirection: 'row', alignItems: 'center', width: '100%' },
+  sideSlot: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
+  sideSlotRight: { alignItems: 'flex-end' },
+  haloWrap: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   halo: {
     position: 'absolute',
     width: 120,
@@ -166,12 +211,12 @@ const styles = StyleSheet.create({
   },
   stopLayer: { alignItems: 'center', justifyContent: 'center', gap: 4 },
   stop: { width: 22, height: 22, borderRadius: 6 },
-  cancel: {
-    marginTop: 12,
+  sideAction: {
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sendAction: { borderWidth: 0 },
 });

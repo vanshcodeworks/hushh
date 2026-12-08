@@ -8,7 +8,7 @@
  * participant grid and full-width pills, 24px rows for members and Drops, and
  * an invite sheet.
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -28,12 +28,20 @@ import { radius, spacing, touch } from '~/theme/tokens';
 import { fireHaptic, Icon } from '~/design';
 import { LoadingBlock, NoticeBanner, routeParam, useResource } from '../_layout';
 import { getRoom, inviteToRoom, joinRoom, leaveRoom, listRoomMembers } from '~/services/rooms';
-import { listMessages } from '~/services/messages';
+import { listMessages, pinMessage, sendReceipt } from '~/services/messages';
+import { RecorderColumn } from '~/components';
+import {
+  VOICEMAIL_MAX_MS,
+  VOICEMAIL_MIN_MS,
+  sendVoiceMessage,
+  useVoiceRecorder,
+  type EncryptedAudio,
+} from '~/features/voice-send';
 import { listContacts } from '~/services/contacts';
 import { getMe } from '~/services/auth';
 import { errorMessage } from '~/services/api-client';
 import { unavailableMessage } from '../_layout';
-import type { Room, RoomMember } from '@hushh/contracts';
+import type { Message, Room, RoomMember } from '@hushh/contracts';
 
 /* ------------------------------------------------------------------ *
  * Local chrome
@@ -300,6 +308,10 @@ export default function RoomRoute(): React.ReactElement {
   const [inviting, setInviting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Drop being replied to (its id rides `replyToId` on the queued room_drop). */
+  const [replyTarget, setReplyTarget] = useState<Message | null>(null);
+  const [dropBusyId, setDropBusyId] = useState<string | null>(null);
+  const [sendBusy, setSendBusy] = useState(false);
 
   const list = useMemo(() => drops.data?.items ?? [], [drops.data]);
   const isMember = useMemo(
@@ -315,6 +327,56 @@ export default function RoomRoute(): React.ReactElement {
   );
   const firstName = (value: string): string => value.trim().split(/\s+/)[0] ?? value;
 
+  const memberName = useCallback(
+    (userId: string): string => {
+      if (userId === me.data?.id) return 'you';
+      const member = (members.data ?? []).find((m) => m.userId === userId);
+      if (member) return firstName(member.displayName);
+      const contact = (contacts.data ?? []).find((c) => c.userId === userId);
+      return contact ? firstName(contact.displayName) : 'someone';
+    },
+    [contacts.data, me.data, members.data],
+  );
+
+  const onCaptured = useCallback(
+    async (recording: EncryptedAudio): Promise<void> => {
+      setSendBusy(true);
+      setNotice(null);
+      try {
+        const outcome = await sendVoiceMessage(recording, {
+          kind: 'room_drop',
+          roomId,
+          replyToId: replyTarget?.id,
+        });
+        setNotice(
+          outcome.queued
+            ? `Room Drop queued on this device: ${outcome.label}.`
+            : `Room Drop ${outcome.label.toLowerCase()}${replyTarget ? ` as a reply to ${memberName(replyTarget.senderId)}` : ''}.`,
+        );
+        setReplyTarget(null);
+        drops.reload();
+      } catch (cause) {
+        setNotice(errorMessage(cause));
+      } finally {
+        setSendBusy(false);
+      }
+    },
+    [drops, memberName, replyTarget, roomId],
+  );
+
+  // Same capture/encrypt path as every other voice variant; recipients are
+  // the other members at send time (fails loudly if one has no device).
+  const recorder = useVoiceRecorder({
+    recipientIds: () =>
+      (members.data ?? []).filter((m) => m.userId !== me.data?.id).map((m) => m.userId),
+    flag: 'FEATURE_VOICE_DROPS',
+    featureName: 'Room Drops',
+    minMs: VOICEMAIL_MIN_MS,
+    maxMs: VOICEMAIL_MAX_MS,
+    label: 'A room Drop',
+    onCaptured,
+  });
+
   const run = async (action: () => Promise<unknown>): Promise<void> => {
     setBusy(true);
     setNotice(null);
@@ -328,6 +390,129 @@ export default function RoomRoute(): React.ReactElement {
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Per-member listened/delivered state from the server receipts array. */
+  const receiptSummary = (message: Message): string => {
+    if (!message.roomId) {
+      return message.readAt ? 'read' : message.deliveredAt ? 'delivered' : 'awaiting delivery';
+    }
+    const others = (members.data ?? []).filter((m) => m.userId !== message.senderId);
+    if (others.length === 0) return 'no other members yet';
+    const typesByUser = new Map<string, Set<string>>();
+    for (const receipt of message.receipts ?? []) {
+      const set = typesByUser.get(receipt.userId) ?? new Set<string>();
+      set.add(receipt.type);
+      typesByUser.set(receipt.userId, set);
+    }
+    const listened: string[] = [];
+    const delivered: string[] = [];
+    const waiting: string[] = [];
+    for (const member of others) {
+      const types = typesByUser.get(member.userId);
+      const name = memberName(member.userId);
+      if (types?.has('read') || types?.has('played')) listened.push(name);
+      else if (types?.has('delivered')) delivered.push(name);
+      else waiting.push(name);
+    }
+    const parts: string[] = [];
+    if (listened.length) parts.push(`listened: ${listened.join(', ')}`);
+    if (delivered.length) parts.push(`delivered: ${delivered.join(', ')}`);
+    if (waiting.length) parts.push(`waiting: ${waiting.join(', ')}`);
+    return parts.join(' · ') || 'awaiting delivery';
+  };
+
+  const runDropAction = async (messageId: string, action: () => Promise<unknown>): Promise<void> => {
+    setDropBusyId(messageId);
+    setNotice(null);
+    try {
+      await action();
+      drops.reload();
+    } catch (cause) {
+      setNotice(errorMessage(cause));
+    } finally {
+      setDropBusyId(null);
+    }
+  };
+
+  const renderDrop = (message: Message): React.ReactElement => {
+    const mineId = me.data?.id;
+    const pinned = Boolean(message.pinnedAt);
+    const iListened = (message.receipts ?? []).some(
+      (r) => r.userId === mineId && (r.type === 'read' || r.type === 'played'),
+    );
+    const canMarkListened = Boolean(mineId) && message.senderId !== mineId && !iListened;
+    const isReplyTarget = replyTarget?.id === message.id;
+    const dropBusy = dropBusyId === message.id;
+    const pill = (label: string, onPress: () => void, opts: { disabled?: boolean; selected?: boolean } = {}) => (
+      <PressableScale
+        label={label}
+        disabled={dropBusy || opts.disabled}
+        onPress={onPress}
+        haptic="light"
+        selected={opts.selected}
+        style={{
+          minHeight: touch.minTarget,
+          paddingHorizontal: theme.spacing.md,
+          borderRadius: theme.radius.full,
+          borderWidth: 1,
+          borderColor: opts.selected ? theme.colors.primary : theme.colors.outlineVariant,
+          backgroundColor: opts.selected ? theme.colors.surfaceElevated : theme.colors.surface,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: dropBusy ? 0.5 : 1,
+        }}
+      >
+        <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface }}>
+          {label}
+        </Text>
+      </PressableScale>
+    );
+
+    return (
+      <View
+        key={message.id}
+        style={[
+          styles.row,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: pinned ? theme.colors.primary : theme.colors.outlineVariant,
+          },
+        ]}
+      >
+        <AmplitudeBars values={message.waveform} color={theme.colors.secondary} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, fontVariant: ['tabular-nums'] }}>
+            {memberName(message.senderId)} · {new Date(message.createdAt).toLocaleTimeString()} · {message.kind}
+            {message.replyToId ? ' · reply' : ''}
+            {pinned ? ' · pinned' : ''}
+          </Text>
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            {receiptSummary(message)}
+            {message.expiresAt ? ` · expires ${new Date(message.expiresAt).toLocaleTimeString()}` : ''}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.xs, marginTop: theme.spacing.xs }}>
+            {pill(pinned ? 'Unpin' : 'Pin', () => {
+              void runDropAction(message.id, () => pinMessage(message.id, !pinned));
+            }, { selected: pinned })}
+            {pill(isReplyTarget ? 'Replying…' : 'Reply', () => {
+              setReplyTarget(isReplyTarget ? null : message);
+              setNotice(null);
+            }, { selected: isReplyTarget })}
+            {canMarkListened
+              ? pill('Mark listened', () => {
+                  void runDropAction(message.id, () =>
+                    sendReceipt(message.id, { type: 'read', at: new Date().toISOString() }),
+                  );
+                })
+              : null}
+          </View>
+        </View>
+        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurface, fontVariant: ['tabular-nums'] }}>
+          {formatDuration(message.durationMs)}
+        </Text>
+      </View>
+    );
   };
 
   if (room.loading || members.loading || drops.loading) {
@@ -433,10 +618,6 @@ export default function RoomRoute(): React.ReactElement {
             </View>
           )}
 
-          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-            No live audio in rooms yet — group calls stay disabled (FEATURE_GROUP_CALLS: {stateOf('FEATURE_GROUP_CALLS')}).
-          </Text>
-
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.sm }}>
             <Mark
               name={current.encryptionReady ? 'shield-check' : 'lock'}
@@ -446,7 +627,7 @@ export default function RoomRoute(): React.ReactElement {
             <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant, flex: 1 }}>
               {current.encryptionReady
                 ? 'This room reports group encryption as ready. Drops stay encrypted to each member.'
-                : 'Group end-to-end encryption is not enabled in this build, so a room is a shared list, not a shared key. Drops are encrypted to individual recipients.'}
+                : 'Drops here are encrypted per person, not per room.'}
             </Text>
           </View>
 
@@ -558,6 +739,16 @@ export default function RoomRoute(): React.ReactElement {
           ))
         )}
 
+        {/* ---- Pinned room Drops ---- */}
+        {list.some((m) => m.pinnedAt) ? (
+          <>
+            <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
+              pinned
+            </Text>
+            {list.filter((m) => m.pinnedAt).map(renderDrop)}
+          </>
+        ) : null}
+
         {/* ---- Room Drops ---- */}
         <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
           room drops
@@ -566,33 +757,82 @@ export default function RoomRoute(): React.ReactElement {
           <NoticeCard
             tone="empty"
             title="no room drops"
-            message="Nothing has been dropped into this room yet. Record a Drop and choose this room to send it."
-            actionLabel="open home"
-            onAction={() => router.push('/(main)/home')}
+            message="Nothing has been dropped into this room yet. Hold the record button below to send the first one."
           />
         ) : (
-          list.map((message) => (
-            <View key={message.id} style={[styles.row, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
-              <AmplitudeBars values={message.waveform} color={theme.colors.secondary} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, fontVariant: ['tabular-nums'] }}>
-                  {new Date(message.createdAt).toLocaleTimeString()} · {message.kind}
-                </Text>
+          list.map(renderDrop)
+        )}
+
+        {/* ---- Record / reply composer ---- */}
+        {isMember ? (
+          <Card>
+            <Text allowFontScaling style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
+              {replyTarget
+                ? `Reply to ${memberName(replyTarget.senderId)}`
+                : 'Drop to this room'}
+            </Text>
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+              {replyTarget
+                ? `Sent as a reply (replyToId) · ${new Date(replyTarget.createdAt).toLocaleTimeString()} · encrypted for each member`
+                : 'Encrypted for each member · hold to record, release to send'}
+            </Text>
+            {replyTarget ? (
+              <PressableScale
+                label="cancel reply"
+                onPress={() => setReplyTarget(null)}
+                style={{
+                  minHeight: touch.minTarget,
+                  paddingHorizontal: theme.spacing.lg,
+                  borderRadius: theme.radius.full,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  alignSelf: 'flex-start',
+                }}
+              >
                 <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-                  {message.readAt ? 'read' : message.deliveredAt ? 'delivered' : 'awaiting delivery'}
-                  {message.expiresAt ? ` · expires ${new Date(message.expiresAt).toLocaleTimeString()}` : ''}
+                  cancel reply
                 </Text>
-              </View>
-              <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurface, fontVariant: ['tabular-nums'] }}>
-                {formatDuration(message.durationMs)}
+              </PressableScale>
+            ) : null}
+            <NoticeBanner text={recorder.notice ?? ''} tone="warn" />
+            {recorder.micBlocked ? (
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.error }}>
+                Microphone access is blocked in system settings; recording stays disabled until you change it there.
               </Text>
-            </View>
-          ))
+            ) : null}
+            <RecorderColumn
+              state={recorder.state}
+              durationMs={recorder.durationMs}
+              levels={recorder.levels}
+              accessibilityLabel={replyTarget ? 'hold to record a reply to this room' : 'hold to record a Drop for this room'}
+              sendLabel="send this room drop"
+              onPressIn={() => {
+                void recorder.start();
+              }}
+              onPressOut={() => {
+                if (recorder.state === 'recording') void recorder.send();
+              }}
+              onLongPress={() => recorder.lock()}
+              onCancel={() => recorder.cancel()}
+              onSend={() => void recorder.send()}
+            >
+              {sendBusy ? (
+                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+                  encrypting and queueing…
+                </Text>
+              ) : null}
+            </RecorderColumn>
+          </Card>
+        ) : (
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            Join this room to pin, reply and record Drops here.
+          </Text>
         )}
 
         <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-          Leaving a room keeps its Drops on the server until they expire. Rollout state for FEATURE_PRIVATE_ROOMS:{' '}
-          {stateOf('FEATURE_PRIVATE_ROOMS')}.
+          Left rooms keep Drops until they expire.
         </Text>
       </ScrollView>
 
