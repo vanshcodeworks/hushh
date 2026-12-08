@@ -475,6 +475,22 @@ export default function PingsRoute(): React.ReactElement {
           Tap a friend to send an instant 2–10s Ping · {stateOf('FEATURE_PINGS')}
         </Text>
 
+        {contacts.offline ? (
+          <NoticeCard
+            tone="offline"
+            title="offline"
+            message="You are offline, so your circle cannot be loaded. Recording a Ping still works; it is queued until you reconnect."
+            actionLabel="retry"
+            onAction={contacts.reload}
+          />
+        ) : null}
+        {!contacts.offline && contacts.error ? (
+          <NoticeCard tone="error" title="circle failed to load" message={contacts.error} actionLabel="retry" onAction={contacts.reload} />
+        ) : null}
+        {calls.error ? (
+          <NoticeCard tone="error" title="call history failed to load" message={calls.error} actionLabel="retry" onAction={calls.reload} />
+        ) : null}
+
         {/* ---- Friend grid: the recipient picker, one tap away ---- */}
         {circle.length === 0 ? (
           <NoticeCard

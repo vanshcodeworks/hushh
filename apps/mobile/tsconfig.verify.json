@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "app/(main)/circle.tsx",
+    "app/(main)/profile.tsx",
+    "app/capsules.tsx",
+    "app/wave.tsx",
+    "app/security/index.tsx",
+    "app/settings/index.tsx",
+    "app/contacts/[id].tsx",
+    "app/qr/index.tsx",
+    "app/scan/index.tsx",
+    "app/notifications.tsx"
+  ]
+}
