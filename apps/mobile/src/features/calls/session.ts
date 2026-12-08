@@ -163,7 +163,10 @@ export class CallSession {
       onIdentityMismatch: () => {
         this.dispatch({ type: 'identityMismatch', detail: 'fingerprint or signature mismatch' });
       },
-      onStateChange: () => this.emit(),
+      onStateChange: () => {
+        if (this.signaling?.getState() === 'authenticated') this.error = null;
+        this.emit();
+      },
       onError: (error) => {
         this.error = error.message;
         this.emit();
