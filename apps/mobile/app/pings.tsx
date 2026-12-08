@@ -9,26 +9,36 @@
  * Both ride the offline-safe outbox: a Ping recorded on the subway is queued
  * locally and sent on reconnect, and the list only ever labels a row with its
  * true queue state (`deliveryLabel`), never "sent".
+ *
+ * The visual treatment is the Stitch "Tactile Bento" Quick Ping screen: a 3-up
+ * friend grid, the 144px primary Ping circle, and a footer card that plays the
+ * newest *received* Ping through the real encrypted-playback hook.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { stateOf } from '@hushh/config';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ContactAvatar,
-  EmptyState,
-  ErrorState,
-  PrivacyIndicator,
-  RecordingIndicator,
-  VoiceButton,
-  Waveform,
-  formatDuration,
-} from '~/components';
+  Animated,
+  Easing,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { stateOf } from '@hushh/config';
+import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
+import { fireHaptic, Icon } from '~/design';
+import { useDropPlayback } from '~/hooks/useDropPlayback';
 import { LoadingBlock, NoticeBanner, useResource } from './_layout';
 import { callHistory } from '~/services/calls';
 import { listContacts } from '~/services/contacts';
 import { listMessages } from '~/services/messages';
+import { getMe } from '~/services/auth';
 import { deliveryLabel, listUnsent } from '~/services/outbox';
 import { errorMessage } from '~/services/api-client';
 import {
@@ -44,36 +54,288 @@ import {
 } from '~/features/voice-send';
 import type { Contact, Message } from '@hushh/contracts';
 
-interface MissedCall {
-  id: string;
-  callerId: string;
-  status: string;
-  endReason: string | null;
-  direction: string;
-  startedAt: string;
+/* ------------------------------------------------------------------ *
+ * Local chrome
+ * ------------------------------------------------------------------ */
+
+/** `m:ss`, tabular. */
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** "14m ago", "3h ago", "2d ago" — no fake precision. */
+function relativeTime(iso: string): string {
+  const delta = Date.now() - new Date(iso).getTime();
+  const minutes = Math.round(delta / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
 }
 
 /** Anything that rang and was not answered. */
-function isMissed(call: MissedCall): boolean {
+function isMissed(call: { direction: string; status: string; endReason: string | null }): boolean {
   if (call.direction !== 'incoming') return false;
   return call.status === 'missed' || call.endReason === 'timeout' || call.endReason === 'busy';
 }
 
-type ComposerKind = 'ping' | 'voicemail';
+type MarkName = 'arrow-back' | 'bolt' | 'check' | 'pause' | 'play' | 'wave';
+
+function Mark({ name, size = 24, color }: { name: MarkName; size?: number; color: string }): React.ReactElement {
+  switch (name) {
+    case 'arrow-back':
+      return <Icon name="chevron-left" color={color} size={size} strokeWidth={1.9} />;
+    case 'check':
+      return <Icon name="check" color={color} size={size} strokeWidth={2.1} />;
+    case 'bolt':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+          <Path d="M13 2.5 4.5 13.5h6.2L9.8 21.5 19 10h-6.6z" fill={color} />
+        </Svg>
+      );
+    case 'pause':
+      return <Icon name="pause" color={color} size={size} />;
+    case 'play':
+      return <Icon name="play" color={color} size={size} />;
+    case 'wave':
+      return <Icon name="wave" color={color} size={size} strokeWidth={2} />;
+    default:
+      return <View style={{ width: size, height: size }} />;
+  }
+}
+
+/** 100ms tap-feedback scale with the design-system curve. */
+function PressableScale({
+  children,
+  onPress,
+  disabled = false,
+  label,
+  hint,
+  selected,
+  haptic = 'light',
+  style,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  disabled?: boolean;
+  label?: string;
+  hint?: string;
+  selected?: boolean;
+  haptic?: 'light' | 'medium' | 'none';
+  style?: StyleProp<ViewStyle>;
+}): React.ReactElement {
+  const theme = useTheme();
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const animate = (to: number): void => {
+    Animated.timing(scale, {
+      toValue: to,
+      duration: theme.motion.tapFeedback.duration,
+      easing: Easing.bezier(
+        theme.motion.tapFeedback.easing[0],
+        theme.motion.tapFeedback.easing[1],
+        theme.motion.tapFeedback.easing[2],
+        theme.motion.tapFeedback.easing[3],
+      ),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled, selected }}
+      disabled={disabled}
+      onPressIn={() => {
+        if (!disabled) animate(theme.tapScale);
+      }}
+      onPressOut={() => animate(1)}
+      onPress={() => {
+        if (disabled) return;
+        if (haptic !== 'none') fireHaptic(haptic);
+        onPress();
+      }}
+    >
+      <Animated.View style={[{ transform: [{ scale }] }, style]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: theme.colors.surface,
+          borderWidth: 1,
+          borderColor: theme.colors.outlineVariant,
+          borderRadius: theme.radius['2xl'],
+          padding: theme.spacing.lg,
+          gap: theme.spacing.md,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function NoticeCard({
+  tone,
+  title,
+  message,
+  actionLabel,
+  onAction,
+}: {
+  tone: 'offline' | 'error' | 'empty';
+  title: string;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const color = tone === 'error' ? theme.colors.error : theme.colors.onSurfaceVariant;
+  return (
+    <View
+      accessibilityRole={tone === 'error' ? 'alert' : 'text'}
+      style={{
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: tone === 'error' ? theme.colors.error : theme.colors.outlineVariant,
+        borderRadius: theme.radius.xl,
+        padding: theme.spacing.xl,
+        gap: theme.spacing.sm,
+        alignItems: 'center',
+      }}
+    >
+      <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['title-md'], color, textAlign: 'center' }}>
+        {title}
+      </Text>
+      <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
+        {message}
+      </Text>
+      {actionLabel && onAction ? (
+        <PressableScale
+          label={actionLabel}
+          onPress={onAction}
+          style={{
+            marginTop: theme.spacing.sm,
+            minHeight: theme.touch.minTarget,
+            paddingHorizontal: theme.spacing.xl,
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.colors.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onPrimary }}>
+            {actionLabel}
+          </Text>
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
+
+function Avatar({ displayName, size = 48 }: { displayName: string; size?: number }): React.ReactElement {
+  const theme = useTheme();
+  const initial = displayName.trim()[0]?.toUpperCase() ?? '?';
+  return (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={displayName}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: theme.radius.full,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.surfaceElevated,
+      }}
+    >
+      <Text
+        allowFontScaling
+        style={{
+          ...theme.typography['title-lg'],
+          fontSize: Math.round(size / 2.6),
+          color: theme.colors.onSurfaceElevated,
+        }}
+      >
+        {initial}
+      </Text>
+    </View>
+  );
+}
+
+/** Live metering row while the microphone is open. */
+function LiveLevels({ levels }: { levels: readonly number[] }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View accessibilityRole="image" accessibilityLabel="microphone level" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 24 }}>
+      {Array.from({ length: 18 }, (_unused, index) => {
+        const level =
+          levels.length > 0 ? Math.max(0.15, Math.min(1, levels[(levels.length - 18 + index) % levels.length] ?? 0.2)) : 0.2;
+        return (
+          <View
+            key={`live-${index}`}
+            style={{ width: 3, height: Math.round(4 + level * 20), borderRadius: theme.radius.full, backgroundColor: theme.colors.secondary }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/** Static amplitude row for a stored Drop (encrypted until it is played). */
+function AmplitudeBars({ values, color }: { values: readonly number[]; color: string }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View accessibilityRole="image" accessibilityLabel="waveform" style={{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 24 }}>
+      {Array.from({ length: 24 }, (_unused, index) => {
+        const level = values.length > 0 ? Math.max(0.16, Math.min(1, values[index % values.length] ?? 0.2)) : 0.4;
+        return (
+          <View
+            key={`amp-${index}`}
+            style={{ width: 3, height: Math.round(4 + level * 20), borderRadius: theme.radius.full, backgroundColor: color, opacity: 0.75 }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Screen
+ * ------------------------------------------------------------------ */
 
 export default function PingsRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const contacts = useResource(['contacts'], listContacts);
   const calls = useResource(['calls', 'history'], callHistory);
   const pings = useResource(['drops', 'pings'], () => listMessages({ kind: 'ping', limit: 100 }));
   const unsent = useResource(['outbox', 'unsent'], listUnsent);
+  const me = useResource(['me'], getMe);
 
   const [recipientId, setRecipientId] = useState('');
-  const [kind, setKind] = useState<ComposerKind>('ping');
+  const [kind, setKind] = useState<'ping' | 'voicemail'>('ping');
   const [expireHour, setExpireHour] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [pendingStart, setPendingStart] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
@@ -89,9 +351,24 @@ export default function PingsRoute(): React.ReactElement {
     [unsent.data],
   );
   const pingList = useMemo(() => (pings.data?.items ?? []).slice().reverse(), [pings.data]);
+  const received = useMemo(
+    () => pingList.find((message) => message.recipientId === me.data?.id) ?? null,
+    [pingList, me.data],
+  );
+  const sender = useMemo(
+    () => (contacts.data ?? []).find((contact) => contact.userId === received?.senderId),
+    [contacts.data, received],
+  );
 
   const minMs = kind === 'ping' ? PING_MIN_MS : VOICEMAIL_MIN_MS;
   const maxMs = kind === 'ping' ? PING_MAX_MS : VOICEMAIL_MAX_MS;
+
+  /** One-tap Ping: the first accepted contact is aimed by default. */
+  useEffect(() => {
+    if (recipientId || circle.length === 0) return;
+    const first = circle[0];
+    if (first) setRecipientId(first.userId);
+  }, [circle, recipientId]);
 
   const onCaptured = useCallback(
     async (recording: EncryptedAudio): Promise<void> => {
@@ -140,6 +417,7 @@ export default function PingsRoute(): React.ReactElement {
   const busy = sending || recorder.sending;
   const noticeText = recorder.notice ?? notice?.text ?? '';
   const noticeTone = recorder.notice ? 'warn' : (notice?.tone ?? 'info');
+  const live = recorder.state === 'recording' || recorder.state === 'locked';
 
   /**
    * Starting a voicemail from the missed-call list changes the kind first, so
@@ -155,7 +433,6 @@ export default function PingsRoute(): React.ReactElement {
   const startMissedVoicemail = (contact: Contact): void => {
     setKind('voicemail');
     setRecipientId(contact.userId);
-    setSheetOpen(false);
     setNotice({
       text: `Recording a voicemail for the missed call from ${contact.displayName}.`,
       tone: 'info',
@@ -166,310 +443,372 @@ export default function PingsRoute(): React.ReactElement {
 
   if (contacts.loading || calls.loading) {
     return (
-      <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
+      <View style={[styles.screen, { backgroundColor: theme.colors.background, paddingTop: insets.top }]}>
         <LoadingBlock rows={4} />
       </View>
     );
   }
 
+  const selectedName = recipient?.displayName ?? 'a contact';
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text
-          allowFontScaling
-          accessibilityRole="header"
-          style={{ ...theme.typography.title, color: theme.colors.textPrimary, paddingTop: 8 }}
+      <View style={[styles.header, { paddingTop: insets.top + theme.spacing.section }]}>
+        <PressableScale
+          label="back"
+          onPress={() => router.back()}
+          haptic="light"
+          style={[styles.iconButton, { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.outlineVariant }]}
         >
-          pings
+          <Mark name="arrow-back" size={20} color={theme.colors.onSurface} />
+        </PressableScale>
+        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
+          Quick Ping
         </Text>
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-          rollout state: {stateOf('FEATURE_PINGS')} · voicemail: {stateOf('FEATURE_VOICEMAIL')}
+        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.primary, fontVariant: ['tabular-nums'] }}>
+          2–10s
         </Text>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
+          Tap a friend to send an instant 2–10s Ping · {stateOf('FEATURE_PINGS')}
+        </Text>
+
+        {/* ---- Friend grid: the recipient picker, one tap away ---- */}
+        {circle.length === 0 ? (
+          <NoticeCard
+            tone="empty"
+            title="no one to ping"
+            message="Add a contact with a QR code or a username before recording. A Ping can only be encrypted for a real recipient."
+            actionLabel="open circle"
+            onAction={() => router.push('/(main)/circle')}
+          />
+        ) : (
+          <View style={styles.friendGrid}>
+            {circle.map((contact) => {
+              const active = contact.userId === recipientId;
+              return (
+                <PressableScale
+                  key={contact.id}
+                  label={active ? `ping ${contact.displayName} (selected)` : `aim a ping at ${contact.displayName}`}
+                  selected={active}
+                  onPress={() => {
+                    setRecipientId(contact.userId);
+                    setNotice(null);
+                  }}
+                  style={{
+                    flexGrow: 1,
+                    flexBasis: '28%',
+                    minWidth: 96,
+                    alignItems: 'center',
+                    gap: theme.spacing.xs,
+                    padding: theme.spacing.md,
+                    borderRadius: theme.radius['2xl'],
+                    borderWidth: active ? 2 : 1,
+                    borderColor: active ? theme.colors.primary : theme.colors.outlineVariant,
+                    backgroundColor: theme.colors.surface,
+                  }}
+                >
+                  <Avatar displayName={contact.displayName} size={48} />
+                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface }}>
+                    {contact.displayName.split(/\s+/)[0] ?? contact.displayName}
+                  </Text>
+                  {contact.verified ? <Mark name="check" size={12} color={theme.colors.success} /> : null}
+                </PressableScale>
+              );
+            })}
+          </View>
+        )}
 
         <NoticeBanner text={noticeText} tone={noticeTone} />
+        {recorder.micBlocked ? (
+          <NoticeBanner
+            tone="warn"
+            text="Microphone access is blocked in system settings. Open HUSSH settings to change it; recording stays disabled until you do."
+          />
+        ) : null}
 
-        {contacts.error ? <ErrorState message={contacts.error} onRetry={contacts.reload} /> : null}
-        {calls.error ? <ErrorState message={calls.error} onRetry={calls.reload} /> : null}
-
-        {/* ---- Missed calls: offer a voicemail ---- */}
-        <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-          <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-            missed calls
-          </Text>
-          {calls.loading ? (
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-              loading call history…
-            </Text>
-          ) : calls.offline ? (
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-              Call history needs the network. Reconnect to see who called — recording a voicemail still works, it just
-              cannot be delivered until you are back online.
-            </Text>
-          ) : missed.length === 0 ? (
-            <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
-              No missed calls. A voicemail offer appears here when a call is not answered.
-            </Text>
-          ) : (
-            missed.map((call) => {
-              const contact = circle.find((candidate) => candidate.userId === call.callerId);
-              return (
-                <View key={call.id} style={styles.missedRow}>
-                  <View style={styles.missedText}>
-                    <Text
-                      allowFontScaling
-                      numberOfLines={1}
-                      style={{ ...theme.typography.label, color: theme.colors.textPrimary }}
-                    >
-                      {contact?.displayName ?? 'unknown caller'}
-                    </Text>
-                    <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                      {call.status === 'missed' ? 'missed' : (call.endReason ?? call.status)} ·{' '}
-                      {new Date(call.startedAt).toLocaleString()}
-                      {contact ? '' : ' · not in your circle'}
-                    </Text>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      contact ? `record a voicemail for ${contact.displayName}` : 'caller is not in your circle'
-                    }
-                    disabled={!contact || busy}
-                    onPress={() => (contact ? startMissedVoicemail(contact) : undefined)}
-                    style={[styles.action, { borderColor: theme.colors.border, opacity: contact ? 1 : 0.4 }]}
-                  >
-                    <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
-                      voicemail
-                    </Text>
-                  </Pressable>
-                </View>
-              );
-            })
-          )}
-        </View>
-
-        {/* ---- Composer ---- */}
-        <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-          <View style={styles.kindRow}>
-            {(['ping', 'voicemail'] as ComposerKind[]).map((option) => (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityLabel={`record a ${option}`}
-                accessibilityState={{ selected: kind === option }}
-                onPress={() => {
-                  setKind(option);
-                  recorder.clearNotice();
-                  setNotice(null);
-                }}
-                style={[
-                  styles.kindChip,
-                  {
-                    borderColor: kind === option ? theme.colors.accent : theme.colors.border,
-                    backgroundColor: kind === option ? theme.colors.elevated : 'transparent',
-                  },
-                ]}
-              >
-                <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                  {option}
-                </Text>
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                  {option === 'ping' ? '2–10s' : 'up to 60s'}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
+        {/* ---- The Ping circle + honest metering ---- */}
+        <View style={styles.center}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="choose a recipient"
-            disabled={busy}
-            onPress={() => setSheetOpen(true)}
-            style={[styles.recipientRow, { borderColor: theme.colors.border }]}
-          >
-            {recipient ? (
-              <ContactAvatar displayName={recipient.displayName} size={36} verified={recipient.verified} />
-            ) : (
-              <View style={[styles.recipientDot, { borderColor: theme.colors.border }]} />
-            )}
-            <View style={styles.recipientText}>
-              <Text
-                allowFontScaling
-                numberOfLines={1}
-                style={{ ...theme.typography.label, color: theme.colors.textPrimary }}
-              >
-                {recipient?.displayName ?? 'choose a recipient'}
-              </Text>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                {recipient ? `@${recipient.username} · encrypted for their devices` : 'only accepted contacts can receive one'}
-              </Text>
-            </View>
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
-              {circle.length} available
-            </Text>
-          </Pressable>
-
-          {kind === 'ping' ? (
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityLabel="expire this ping after one hour"
-              accessibilityState={{ checked: expireHour }}
-              disabled={busy}
-              onPress={() => setExpireHour((value) => !value)}
-              style={styles.toggleRow}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  {
-                    borderColor: expireHour ? theme.colors.accent : theme.colors.border,
-                    backgroundColor: expireHour ? theme.colors.accent : 'transparent',
-                  },
-                ]}
-              />
-              <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textPrimary, flex: 1 }}>
-                expire after 1 hour
-              </Text>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                optional
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            Hold to record, release to send. {Math.round(minMs / 1000)}–{Math.round(maxMs / 1000)} seconds. The recording
-            is encrypted on this device before anything leaves it.
-          </Text>
-
-          <PrivacyIndicator
-            visible={recorder.state === 'recording' || recorder.state === 'locked'}
-            label={kind === 'ping' ? 'recording ping' : 'recording voicemail'}
-          />
-          {recorder.micBlocked ? (
-            <NoticeBanner
-              tone="warn"
-              text="Microphone access is blocked in system settings. Open HUSHH settings to change it; recording stays disabled until you do."
-            />
-          ) : null}
-          <RecordingIndicator
-            visible={recorder.state !== 'idle'}
-            durationMs={recorder.durationMs}
-            levels={recorder.levels}
-          />
-
-          <View style={styles.recorder}>
-            <VoiceButton
-              state={recorder.state}
-              durationMs={recorder.durationMs}
-              accessibilityLabel={
-                recipient ? `record a ${kind} for ${recipient.displayName}` : 'choose a recipient first'
+            accessibilityLabel={recipient ? `hold to send a ping to ${recipient.displayName}` : 'choose a contact first'}
+            accessibilityHint="hold and talk, release to send, long press to lock hands-free"
+            accessibilityState={{ busy: live, disabled: busy || !recipient }}
+            disabled={busy || !recipient}
+            onPressIn={() => {
+              if (!recipient) {
+                setNotice({
+                  text: 'Choose a contact first — a take recorded with nobody to encrypt it for cannot be saved.',
+                  tone: 'warn',
+                });
+                return;
               }
-              onPressIn={() => {
-                if (!recipient) {
-                  setNotice({
-                    text: 'Choose a recipient first — a take recorded with nobody to encrypt it for cannot be saved.',
-                    tone: 'warn',
-                  });
-                  return;
-                }
-                void recorder.start();
-              }}
-              onPressOut={() => {
-                void recorder.send();
-              }}
-              onLongPress={recorder.lock}
-              onCancel={recorder.cancel}
-            />
-          </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`send the recorded ${kind}`}
-            disabled={busy || recorder.state === 'idle' || !recipient}
-            onPress={() => {
-              void recorder.send();
+              fireHaptic('medium');
+              void recorder.start();
+            }}
+            onPressOut={() => {
+              if (recorder.state === 'recording') void recorder.send();
+            }}
+            onLongPress={() => {
+              if (!busy && recipient) recorder.lock();
             }}
             style={[
-              styles.sendRow,
+              styles.pingCircle,
               {
-                borderColor: theme.colors.accent,
-                opacity: busy || recorder.state === 'idle' || !recipient ? 0.45 : 1,
+                backgroundColor: live ? theme.colors.secondary : theme.colors.primary,
+                opacity: busy || !recipient ? 0.45 : 1,
               },
             ]}
           >
-            <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.accent }}>
-              {recorder.sending ? 'encrypting…' : 'send'}
-            </Text>
+            <View style={styles.pingInner}>
+              {live ? <LiveLevels levels={recorder.levels} /> : <Mark name="bolt" size={36} color={theme.colors.onPrimary} />}
+              <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onPrimary }}>
+                {live ? (recorder.state === 'locked' ? 'hands-free' : 'speaking…') : 'Hold to Ping'}
+              </Text>
+              <Text
+                allowFontScaling
+                style={{ ...theme.typography['mono-sm'], color: theme.colors.onPrimary, fontVariant: ['tabular-nums'] }}
+              >
+                {live ? formatDuration(recorder.durationMs) : `${Math.round(minMs / 1000)}–${Math.round(maxMs / 1000)}s`}
+              </Text>
+            </View>
           </Pressable>
-          {!recipient ? (
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-              Pick a recipient to enable sending.
-            </Text>
+          <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
+            {live ? 'release to send · tap send when locked' : `max ${Math.round(maxMs / 1000)}s · encrypted on this device`}
+          </Text>
+
+          {recorder.state !== 'idle' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+              <PressableScale
+                label="cancel this take"
+                onPress={recorder.cancel}
+                style={{
+                  minHeight: 36,
+                  paddingHorizontal: theme.spacing.lg,
+                  borderRadius: theme.radius.full,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+                  cancel
+                </Text>
+              </PressableScale>
+              <PressableScale
+                label={`send the recorded ${kind} to ${selectedName}`}
+                disabled={busy || !recipient}
+                onPress={() => void recorder.send()}
+                haptic="medium"
+                style={{
+                  minHeight: 36,
+                  paddingHorizontal: theme.spacing.lg,
+                  borderRadius: theme.radius.full,
+                  backgroundColor: theme.colors.surfaceElevated,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  opacity: busy || !recipient ? 0.45 : 1,
+                }}
+              >
+                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceElevated }}>
+                  {recorder.sending ? 'encrypting…' : 'send'}
+                </Text>
+              </PressableScale>
+            </View>
+          ) : null}
+
+          {live ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.error }} />
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.error }}>
+                recording {kind} · microphone is live
+              </Text>
+            </View>
           ) : null}
         </View>
 
+        {/* ---- Optional expiry ---- */}
+        <PressableScale
+          label={expireHour ? 'ping expires after one hour. tap to keep it' : 'expire this ping after one hour'}
+          hint="optional self-destruct for the next ping"
+          selected={expireHour}
+          onPress={() => setExpireHour((value) => !value)}
+          style={[
+            styles.toggleRow,
+            {
+              borderColor: expireHour ? theme.colors.primary : theme.colors.outlineVariant,
+              backgroundColor: theme.colors.surface,
+            },
+          ]}
+        >
+          {expireHour ? <Mark name="check" size={16} color={theme.colors.primary} /> : <View style={{ width: 16 }} />}
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['label-lg'], color: expireHour ? theme.colors.primary : theme.colors.onSurface, flex: 1 }}
+          >
+            expire after 1 hour
+          </Text>
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            optional
+          </Text>
+        </PressableScale>
+
+        {/* ---- Ping or voicemail ---- */}
+        <View style={{ flexDirection: 'row', gap: theme.spacing.md }}>
+          {(['ping', 'voicemail'] as const).map((option) => (
+            <PressableScale
+              key={option}
+              label={`record a ${option}`}
+              selected={kind === option}
+              onPress={() => {
+                setKind(option);
+                recorder.clearNotice();
+                setNotice(null);
+              }}
+              style={[
+                styles.kindChip,
+                {
+                  borderColor: kind === option ? theme.colors.primary : theme.colors.outlineVariant,
+                  backgroundColor: kind === option ? theme.colors.surfaceElevated : 'transparent',
+                },
+              ]}
+            >
+              <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
+                {option}
+              </Text>
+              <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+                {option === 'ping' ? '2–10s' : 'up to 60s'}
+              </Text>
+            </PressableScale>
+          ))}
+        </View>
+
+        {/* ---- Missed calls: offer a voicemail ---- */}
+        {missed.length > 0 ? (
+          <Card>
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+              missed calls
+            </Text>
+            {calls.offline ? (
+              <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+                Call history needs the network. Reconnect to see who called — recording a voicemail still works, it just
+                cannot be delivered until you are back online.
+              </Text>
+            ) : (
+              missed.map((call) => {
+                const contact = circle.find((candidate) => candidate.userId === call.callerId);
+                return (
+                  <View key={call.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+                    <Avatar displayName={contact?.displayName ?? 'unknown caller'} size={36} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
+                        {contact?.displayName ?? 'unknown caller'}
+                      </Text>
+                      <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+                        {call.status === 'missed' ? 'missed' : (call.endReason ?? call.status)} ·{' '}
+                        {new Date(call.startedAt).toLocaleTimeString()}
+                        {contact ? '' : ' · not in your circle'}
+                      </Text>
+                    </View>
+                    <PressableScale
+                      label={contact ? `record a voicemail for ${contact.displayName}` : 'caller is not in your circle'}
+                      disabled={!contact || busy}
+                      onPress={() => {
+                        if (contact) startMissedVoicemail(contact);
+                      }}
+                      style={{
+                        minHeight: 36,
+                        paddingHorizontal: theme.spacing.md,
+                        borderRadius: theme.radius.full,
+                        borderWidth: 1,
+                        borderColor: theme.colors.primary,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        opacity: contact ? 1 : 0.45,
+                      }}
+                    >
+                      <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+                        voicemail
+                      </Text>
+                    </PressableScale>
+                  </View>
+                );
+              })
+            )}
+          </Card>
+        ) : null}
+
+        {/* ---- Received ping ---- */}
+        <ReceivedPing message={received} senderName={sender?.displayName} senderAvatar={sender?.avatarUrl} />
+
         {/* ---- Queued: honest state ---- */}
         {pendingRows.length > 0 ? (
-          <View style={[styles.panel, { borderColor: theme.colors.secondary, backgroundColor: theme.colors.surface }]}>
-            <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+          <Card>
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
               waiting to send
             </Text>
             {pendingRows.map((row) => (
-              <View key={row.id} style={styles.pendingRow}>
-                <Text
-                  allowFontScaling
-                  style={{ ...theme.typography.caption, color: theme.colors.textPrimary, flex: 1 }}
-                >
+              <View key={row.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm }}>
+                <Mark name="wave" size={16} color={theme.colors.secondary} />
+                <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface, flex: 1 }}>
                   {row.kind} · {deliveryLabel(row)}
                 </Text>
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+                <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
                   {row.attempts} attempt{row.attempts === 1 ? '' : 's'}
                 </Text>
               </View>
             ))}
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
               Queued recordings leave this device only after the server accepts them. Nothing here is delivered yet.
             </Text>
-          </View>
+          </Card>
         ) : null}
 
         {/* ---- Sent pings ---- */}
-        <Text
-          allowFontScaling
-          accessibilityRole="header"
-          style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}
-        >
+        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
           sent pings
         </Text>
+
         {pings.loading ? <LoadingBlock rows={2} /> : null}
         {!pings.loading && pings.offline ? (
-          <ErrorState offline message="You are offline. Sent pings cannot be listed right now." onRetry={pings.reload} />
+          <NoticeCard
+            tone="offline"
+            title="offline"
+            message="You are offline, so sent pings cannot be listed. They stay queued on this device."
+            actionLabel="retry"
+            onAction={pings.reload}
+          />
         ) : null}
         {!pings.loading && !pings.offline && pings.error ? (
-          <ErrorState message={pings.error} onRetry={pings.reload} />
+          <NoticeCard tone="error" title="pings failed to load" message={pings.error} actionLabel="retry" onAction={pings.reload} />
         ) : null}
         {!pings.loading && !pings.offline && !pings.error && pingList.length === 0 ? (
-          <EmptyState
+          <NoticeCard
+            tone="empty"
             title="no pings yet"
             message="A Ping is a 2–10 second note that lands as a notification. Record your first one above."
             actionLabel="open home"
             onAction={() => router.push('/(main)/home')}
           />
         ) : null}
+
         {pingList.map((message: Message) => (
           <View
             key={message.id}
-            style={[styles.card, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
+            style={[
+              styles.row,
+              { borderColor: theme.colors.outlineVariant, backgroundColor: theme.colors.surface },
+            ]}
           >
-            <Waveform
-              values={message.waveform}
-              height={26}
-              accessibilityLabel={`ping waveform, ${formatDuration(message.durationMs)}`}
-            />
-            <View style={styles.cardMeta}>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                {new Date(message.createdAt).toLocaleString()} · {formatDuration(message.durationMs)}
+            <AmplitudeBars values={message.waveform} color={theme.colors.secondary} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant, fontVariant: ['tabular-nums'] }}>
+                {new Date(message.createdAt).toLocaleTimeString()} · {formatDuration(message.durationMs)}
               </Text>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
                 {message.readAt ? 'read' : message.deliveredAt ? 'delivered' : 'awaiting delivery'}
                 {message.expiresAt ? ` · expires ${new Date(message.expiresAt).toLocaleTimeString()}` : ''}
               </Text>
@@ -477,113 +816,131 @@ export default function PingsRoute(): React.ReactElement {
           </View>
         ))}
       </ScrollView>
-
-      {/* Recipient picker sits above the scroll view so it covers the screen. */}
-      {sheetOpen ? (
-        <View style={[styles.sheetBackdrop, { backgroundColor: theme.colors.overlay }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="close recipient list"
-            onPress={() => setSheetOpen(false)}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={[styles.sheet, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
-            <Text
-              allowFontScaling
-              accessibilityRole="header"
-              style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}
-            >
-              send to
-            </Text>
-            {circle.length === 0 ? (
-              <EmptyState
-                title="no contacts"
-                message="Add someone with a QR code or a username before recording."
-                actionLabel="open circle"
-                onAction={() => {
-                  setSheetOpen(false);
-                  router.push('/(main)/circle');
-                }}
-              />
-            ) : (
-              circle.map((contact) => (
-                <Pressable
-                  key={contact.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`choose ${contact.displayName}`}
-                  onPress={() => {
-                    setRecipientId(contact.userId);
-                    setSheetOpen(false);
-                  }}
-                  style={[styles.sheetRow, { borderColor: theme.colors.border }]}
-                >
-                  <ContactAvatar displayName={contact.displayName} size={36} verified={contact.verified} />
-                  <View style={styles.recipientText}>
-                    <Text
-                      allowFontScaling
-                      numberOfLines={1}
-                      style={{ ...theme.typography.label, color: theme.colors.textPrimary }}
-                    >
-                      {contact.displayName}
-                    </Text>
-                    <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                      @{contact.username}
-                      {contact.verified ? ' · verified' : ''}
-                      {contact.fingerprintChanged ? ' · identity changed' : ''}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))
-            )}
-          </View>
-        </View>
-      ) : null}
     </View>
+  );
+}
+
+/**
+ * The Stitch footer card: the newest Ping this device can actually open, played
+ * through the real decrypt-and-play hook. It never claims a quote, and it says
+ * so when the envelope has no key for this device.
+ */
+function ReceivedPing({
+  message,
+  senderName,
+  senderAvatar,
+}: {
+  message: Message | null;
+  senderName?: string;
+  senderAvatar?: string | null;
+}): React.ReactElement {
+  const theme = useTheme();
+  const playback = useDropPlayback(message);
+
+  if (!message) {
+    return (
+      <Card>
+        <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+          No received Pings yet. When someone sends you one it lands here with its real duration — nothing is
+          transcribed and nothing plays automatically.
+        </Text>
+      </Card>
+    );
+  }
+
+  const name = senderName ?? 'someone';
+  const expired = playback.expired;
+  const unavailable = playback.phase === 'unavailable';
+
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+        {senderAvatar ? (
+          <Image source={{ uri: senderAvatar }} style={{ width: 40, height: 40, borderRadius: theme.radius.full }} />
+        ) : (
+          <Avatar displayName={name} size={40} />
+        )}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
+            {name} · received ping
+          </Text>
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant, fontVariant: ['tabular-nums'] }}
+          >
+            {formatDuration(playback.durationMs || message.durationMs)} · {relativeTime(message.createdAt)}
+          </Text>
+        </View>
+        {expired ? (
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            expired
+          </Text>
+        ) : unavailable ? (
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            not playable here
+          </Text>
+        ) : (
+          <PressableScale
+            label={playback.playing ? `pause the ping from ${name}` : `play the ping from ${name}`}
+            hint={playback.loading ? 'downloading and decrypting' : 'decrypted on this device'}
+            onPress={playback.toggle}
+            haptic="light"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: theme.radius.full,
+              backgroundColor: theme.colors.surfaceElevated,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Mark name={playback.playing ? 'pause' : 'play'} size={20} color={theme.colors.primary} />
+          </PressableScale>
+        )}
+      </View>
+      <AmplitudeBars values={message.waveform} color={playback.playing ? theme.colors.primary : theme.colors.secondary} />
+      <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+        {playback.loading
+          ? 'Downloading and decrypting on this device…'
+          : playback.error
+            ? playback.error
+            : 'A Ping plays only after it is decrypted on this device; the server never sees the audio.'}
+      </Text>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  scroll: { padding: 20, gap: 12, flexGrow: 1 },
-  panel: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 10 },
-  kindRow: { flexDirection: 'row', gap: 10 },
-  kindChip: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 10,
-    gap: 2,
-    minHeight: 44,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+    gap: 12,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 9999,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  recipientRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, padding: 10 },
-  recipientDot: { width: 36, height: 36, borderRadius: 999, borderWidth: 1 },
-  recipientText: { flex: 1, gap: 2 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 2 },
-  recorder: { alignItems: 'center', paddingVertical: 4 },
-  sendRow: { borderWidth: 1, borderRadius: 999, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  missedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  missedText: { flex: 1, gap: 2 },
-  action: { borderWidth: 1, borderRadius: 999, minHeight: 40, paddingHorizontal: 14, justifyContent: 'center' },
-  pendingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 12, gap: 8 },
-  cardMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  sheetBackdrop: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopWidth: 1,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12, flexGrow: 1 },
+  friendGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'flex-start' },
+  center: { alignItems: 'center', gap: 12, paddingVertical: 16 },
+  pingCircle: { width: 144, height: 144, borderRadius: 9999, alignItems: 'center', justifyContent: 'center' },
+  pingInner: { alignItems: 'center', justifyContent: 'center', gap: 6, padding: 12 },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
-    maxHeight: '70%',
+    minHeight: 48,
+    paddingHorizontal: 16,
+    borderRadius: 9999,
+    borderWidth: 1,
   },
-  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, padding: 10 },
+  kindChip: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 10, gap: 2, minHeight: 48, justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 24, padding: 12 },
 });

@@ -4,7 +4,7 @@
  * silently.
  */
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '~/design';
@@ -30,15 +30,15 @@ export default function PrivacyRoute(): React.ReactElement {
   }
 
   return (
-    <View
-      style={[
-        styles.wrap,
-        {
-          backgroundColor: theme.colors.background,
-          paddingTop: insets.top + theme.spacing['3xl'],
-          paddingBottom: insets.bottom + theme.spacing['3xl'],
-        },
-      ]}
+    <ScrollView
+      style={[styles.wrap, { backgroundColor: theme.colors.background }]}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.spacing['3xl'],
+        paddingBottom: insets.bottom + theme.spacing['3xl'],
+        paddingHorizontal: theme.spacing.pageMargin,
+        gap: theme.spacing.xl,
+        flexGrow: 1,
+      }}
     >
       <OnboardingHeader step="STEP 2 OF 5" onBack={() => router.back()} />
 
@@ -101,18 +101,15 @@ export default function PrivacyRoute(): React.ReactElement {
         accessibilityHint="moves on to your voice handle"
         onPress={() => router.push('/(onboarding)/create-account')}
       />
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    paddingHorizontal: 20,
-  },
+  wrap: { flex: 1 },
   body: {
-    flex: 1,
     justifyContent: 'center',
+    flexGrow: 1,
   },
   promise: {
     flexDirection: 'row',

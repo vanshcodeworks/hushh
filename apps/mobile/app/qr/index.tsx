@@ -2,16 +2,18 @@
  * Invite QR. Builds a real `QrInvitePayload` from your own identity, encodes it
  * with the `qrcode` package and renders the module matrix with react-native-svg.
  * The payload is shown as text too, so it can be read out loud.
+ *
+ * Visual system: "Tactile Bento" — see docs/design/stitch/hushh_design_system.md.
  */
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Rect } from 'react-native-svg';
 import { stateOf } from '@hushh/config';
 import type { QrInvitePayload } from '@hushh/contracts';
-import { EmptyState, ErrorState } from '~/components';
-import { useTheme } from '~/theme';
-import { LoadingBlock, NoticeBanner, useResource } from '../_layout';
+import { Icon, fireHaptic, type IconName } from '~/design';
+import { useTheme, type Theme } from '~/theme';
+import { useResource } from '../_layout';
 import { getMe } from '~/services/auth';
 import { isCryptoAvailable } from '../_layout';
 
@@ -53,6 +55,257 @@ function modulesToRuns(modules: QrMatrix): QrRun[] {
 
 const QR_SIZE = 260;
 
+/* ------------------------------------------------------------------ *
+ * Tactile Bento primitives
+ * ------------------------------------------------------------------ */
+
+type Tone = 'neutral' | 'primary' | 'secondary' | 'danger' | 'success' | 'elevated';
+
+function toneOf(theme: Theme, tone: Tone): { background: string; foreground: string; border: string } {
+  switch (tone) {
+    case 'primary':
+      return { background: theme.colors.primary, foreground: theme.colors.onPrimary, border: theme.colors.primary };
+    case 'secondary':
+      return { background: theme.colors.secondary, foreground: theme.colors.onSecondary, border: theme.colors.secondary };
+    case 'danger':
+      return { background: theme.colors.error, foreground: theme.colors.onError, border: theme.colors.error };
+    case 'success':
+      return { background: theme.colors.success, foreground: theme.colors.onSuccess, border: theme.colors.success };
+    case 'elevated':
+      return {
+        background: theme.colors.surfaceElevated,
+        foreground: theme.colors.onSurfaceElevated,
+        border: theme.colors.outlineVariant,
+      };
+    default:
+      return {
+        background: theme.colors.surface,
+        foreground: theme.colors.onSurface,
+        border: theme.colors.outlineVariant,
+      };
+  }
+}
+
+function Tappable({
+  onPress,
+  disabled = false,
+  label,
+  hint,
+  style,
+  children,
+  haptic = 'light',
+}: {
+  onPress: () => void;
+  disabled?: boolean;
+  label: string;
+  hint?: string;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+  haptic?: 'light' | 'selection' | 'none';
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        if (haptic !== 'none') fireHaptic(haptic);
+        onPress();
+      }}
+      style={({ pressed }) => [
+        style,
+        pressed && !disabled ? { opacity: 0.9, transform: [{ scale: theme.tapScale }] } : null,
+      ]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+function Pill({
+  label,
+  tone = 'neutral',
+  onPress,
+  disabled = false,
+  accessibilityLabel,
+  leading,
+  minHeight = 48,
+  flex = false,
+}: {
+  label: string;
+  tone?: Tone;
+  onPress?: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  leading?: IconName;
+  minHeight?: number;
+  flex?: boolean;
+}): React.ReactElement {
+  const theme = useTheme();
+  const colors = toneOf(theme, tone);
+  const body = (
+    <>
+      {leading ? <Icon name={leading} color={colors.foreground} size={18} /> : null}
+      <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-lg'], color: colors.foreground }}>
+        {label}
+      </Text>
+    </>
+  );
+  const style: StyleProp<ViewStyle> = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    minHeight,
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    flex: flex ? 1 : undefined,
+  };
+  if (!onPress) return <View style={style}>{body}</View>;
+  return (
+    <Tappable
+      label={accessibilityLabel ?? label}
+      disabled={disabled}
+      onPress={onPress}
+      style={[style, disabled ? { opacity: 0.45 } : null]}
+    >
+      {body}
+    </Tappable>
+  );
+}
+
+function IconCircle({
+  icon,
+  label,
+  tone = 'neutral',
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  tone?: Tone;
+  onPress: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const colors = toneOf(theme, tone);
+  return (
+    <Tappable
+      label={label}
+      onPress={onPress}
+      style={{
+        width: 40,
+        height: 40,
+        borderRadius: theme.radius.full,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.background,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon name={icon} color={colors.foreground} size={20} />
+    </Tappable>
+  );
+}
+
+function Banner({ text, tone = 'info' }: { text: string; tone?: 'info' | 'warn' }): React.ReactElement | null {
+  const theme = useTheme();
+  if (!text) return null;
+  const border = tone === 'warn' ? theme.colors.error : theme.colors.outline;
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        borderWidth: 1,
+        borderColor: border,
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radius.md,
+        padding: theme.spacing.md,
+      }}
+    >
+      <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function Skeleton({ height = 72 }: { height?: number }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityLabel="loading"
+      style={{
+        height,
+        borderRadius: theme.radius.xl,
+        borderWidth: 1,
+        borderColor: theme.colors.outlineVariant,
+        backgroundColor: theme.colors.surfaceElevated,
+      }}
+    />
+  );
+}
+
+function StateCard({
+  title,
+  message,
+  tone = 'neutral',
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  message: string;
+  tone?: 'neutral' | 'error';
+  actionLabel?: string;
+  onAction?: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const border = tone === 'error' ? theme.colors.error : theme.colors.outline;
+  return (
+    <View
+      accessibilityRole={tone === 'error' ? 'alert' : 'text'}
+      style={{
+        borderWidth: 1,
+        borderColor: border,
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radius['2xl'],
+        padding: theme.spacing.xl,
+        gap: theme.spacing.sm,
+        alignItems: 'center',
+      }}
+    >
+      <Text
+        allowFontScaling
+        accessibilityRole="header"
+        style={{ ...theme.typography['title-md'], color: theme.colors.onSurface, textAlign: 'center' }}
+      >
+        {title}
+      </Text>
+      <Text
+        allowFontScaling
+        style={{
+          ...theme.typography['body-md'],
+          color: theme.colors.onSurfaceVariant,
+          textAlign: 'center',
+          maxWidth: 320,
+        }}
+      >
+        {message}
+      </Text>
+      {actionLabel && onAction ? <Pill label={actionLabel} tone="primary" onPress={onAction} /> : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Screen
+ * ------------------------------------------------------------------ */
+
 function QrImage({ payload }: { payload: string }): React.ReactElement {
   const theme = useTheme();
   const symbol = useMemo(() => {
@@ -64,15 +317,31 @@ function QrImage({ payload }: { payload: string }): React.ReactElement {
   }, [payload]);
 
   if (!symbol) {
-    return <ErrorState message="This payload is too long to encode as a QR code." />;
+    return (
+      <StateCard
+        tone="error"
+        title="cannot encode"
+        message="This payload is too long to encode as a QR code."
+      />
+    );
   }
 
   const cell = QR_SIZE / symbol.modules.size;
   return (
     <View
       accessibilityRole="image"
-      accessibilityLabel="your HUSHH invite QR code"
-      style={[styles.qrFrame, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
+      accessibilityLabel="your HUSSH invite QR code"
+      style={{
+        width: QR_SIZE + 32,
+        height: QR_SIZE + 32,
+        borderRadius: theme.radius.xl,
+        borderWidth: 1,
+        borderColor: theme.colors.outlineVariant,
+        backgroundColor: theme.colors.surface,
+        padding: 16,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
       <Svg width={QR_SIZE} height={QR_SIZE} viewBox={`0 0 ${QR_SIZE} ${QR_SIZE}`}>
         {modulesToRuns(symbol.modules).map((run) => (
@@ -82,7 +351,7 @@ function QrImage({ payload }: { payload: string }): React.ReactElement {
             y={run.y * cell}
             width={run.width * cell}
             height={cell}
-            fill={theme.colors.textPrimary}
+            fill={theme.colors.onSurface}
           />
         ))}
       </Svg>
@@ -94,8 +363,8 @@ export default function QrRoute(): React.ReactElement {
   const theme = useTheme();
   const router = useRouter();
   const me = useResource(['me'], getMe);
-
   const cryptoReady = isCryptoAvailable();
+
   const notice = cryptoReady
     ? ''
     : 'Your identity keys are unavailable in this build, so the QR below still carries your stored identity fingerprint.';
@@ -118,60 +387,91 @@ export default function QrRoute(): React.ReactElement {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <Text
-        allowFontScaling
-        accessibilityRole="header"
-        style={{ ...theme.typography.title, color: theme.colors.textPrimary, paddingTop: 8 }}
-      >
-        invite
-      </Text>
-
-      <NoticeBanner text={notice} />
-
-      {me.loading ? <LoadingBlock rows={2} /> : null}
-      {!me.loading && me.offline ? (
-        <ErrorState offline message="You are offline. Your invite QR cannot be built from the server profile." onRetry={me.reload} />
-      ) : null}
-      {!me.loading && !me.offline && me.error ? <ErrorState message={me.error} onRetry={me.reload} /> : null}
-      {!me.loading && !me.offline && !me.error && !payload ? (
-        <EmptyState title="no identity yet" message="Complete onboarding to create the identity this QR points at." />
-      ) : null}
-
-      {payload ? (
-        <>
-          <View style={styles.qrWrap}>
-            <QrImage payload={encoded} />
-          </View>
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary, textAlign: 'center' }}>
-            Let someone scan this in person. It carries only your username, display name and identity fingerprint.
-          </Text>
-          <Text allowFontScaling selectable numberOfLines={4} style={[styles.payload, { borderColor: theme.colors.border, color: theme.colors.textSecondary }]}>
-            {encoded}
-          </Text>
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            widgets rollout: {stateOf('FEATURE_WIDGETS')} · calls rollout: {stateOf('FEATURE_CALLS')}
-          </Text>
-        </>
-      ) : null}
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="scan someone else's QR code"
-        onPress={() => router.push('/scan/index')}
-        style={[styles.action, { borderColor: theme.colors.accent }]}
-      >
-        <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.accent }}>
-          scan a QR code
+      <View style={styles.header}>
+        <IconCircle icon="chevron-left" label="back" tone="neutral" onPress={() => router.back()} />
+        <Text
+          allowFontScaling
+          accessibilityRole="header"
+          style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground, flex: 1 }}
+        >
+          Invite
         </Text>
-      </Pressable>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <Banner text={notice} />
+
+        {me.loading ? <Skeleton height={292} /> : null}
+        {!me.loading && me.offline ? (
+          <StateCard
+            tone="error"
+            title="offline"
+            message="You are offline. Your invite QR cannot be built from the server profile."
+            actionLabel="retry"
+            onAction={me.reload}
+          />
+        ) : null}
+        {!me.loading && !me.offline && me.error ? (
+          <StateCard tone="error" title="profile unavailable" message={me.error} actionLabel="retry" onAction={me.reload} />
+        ) : null}
+        {!me.loading && !me.offline && !me.error && !payload ? (
+          <StateCard
+            title="no identity yet"
+            message="Complete onboarding to create the identity this QR points at."
+          />
+        ) : null}
+
+        {payload ? (
+          <>
+            <View style={styles.qrWrap}>
+              <QrImage payload={encoded} />
+            </View>
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+              Let someone scan this in person. It carries only your username, display name and identity fingerprint —
+              never a phone number and never your contacts.
+            </Text>
+            <View
+              style={[
+                styles.payloadBox,
+                {
+                  borderColor: theme.colors.outlineVariant,
+                  backgroundColor: theme.colors.surfaceElevated,
+                  borderRadius: theme.radius.md,
+                  padding: theme.spacing.md,
+                },
+              ]}
+            >
+              <Text allowFontScaling selectable numberOfLines={4} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+                {encoded}
+              </Text>
+            </View>
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+              widgets rollout: {stateOf('FEATURE_WIDGETS')} · calls rollout: {stateOf('FEATURE_CALLS')}
+            </Text>
+          </>
+        ) : null}
+
+        <Pill
+          label="Scan a QR code"
+          tone="primary"
+          leading="qr"
+          accessibilityLabel="scan someone else's QR code"
+          onPress={() => router.push('/scan/index')}
+        />
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 20, gap: 12 },
+  screen: { flex: 1 },
+  header: { paddingHorizontal: 20, paddingTop: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 16, flexGrow: 1 },
   qrWrap: { alignItems: 'center' },
-  qrFrame: { borderWidth: 1, borderRadius: 24, padding: 16 },
-  payload: { borderWidth: 1, borderRadius: 16, padding: 12, fontSize: 11 },
-  action: { borderWidth: 1, borderRadius: 999, minHeight: 52, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  payloadBox: {
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 16,
+    padding: 12,
+  },
 });

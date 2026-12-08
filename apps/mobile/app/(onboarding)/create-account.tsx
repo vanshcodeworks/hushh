@@ -11,7 +11,7 @@
  * Visual reference: docs/design/stitch/c._onboarding_username_profile/code.html
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorState, LoadingSkeleton } from '~/components';
@@ -34,7 +34,6 @@ export default function CreateAccountRoute(): React.ReactElement {
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -77,7 +76,6 @@ export default function CreateAccountRoute(): React.ReactElement {
           await updateMe({ status: status.trim() });
         } catch (cause) {
           notice = `Voice status not saved: ${errorMessage(cause)}`;
-          setStatusNotice(notice);
         }
       }
       router.push({
@@ -202,15 +200,15 @@ export default function CreateAccountRoute(): React.ReactElement {
   );
 
   return (
-    <View
-      style={[
-        styles.wrap,
-        {
-          backgroundColor: theme.colors.background,
-          paddingTop: insets.top + theme.spacing['3xl'],
-          paddingBottom: insets.bottom + theme.spacing['3xl'],
-        },
-      ]}
+    <ScrollView
+      style={[styles.wrap, { backgroundColor: theme.colors.background }]}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.spacing['3xl'],
+        paddingBottom: insets.bottom + theme.spacing['3xl'],
+        paddingHorizontal: theme.spacing.pageMargin,
+        gap: theme.spacing.xl,
+        flexGrow: 1,
+      }}
     >
       <OnboardingHeader step="STEP 3 OF 5" onBack={() => router.back()} />
 
@@ -298,7 +296,7 @@ export default function CreateAccountRoute(): React.ReactElement {
           An identity is generated in the keystore and only its public material is uploaded.
         </Text>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -306,6 +304,7 @@ const styles = StyleSheet.create({
   wrap: {
     flex: 1,
     paddingHorizontal: 20,
+    justifyContent: 'center',
   },
   body: {
     flex: 1,

@@ -239,6 +239,7 @@ const styles = StyleSheet.create({
   wrap: {
     flex: 1,
     paddingHorizontal: 20,
+    justifyContent: 'center',
   },
   body: {
     flex: 1,

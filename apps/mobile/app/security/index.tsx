@@ -2,29 +2,424 @@
  * Security Centre: devices with revocation, verified / unverified contacts,
  * fingerprint-change warnings, the live realtime session, privacy settings, the
  * blocked list and account deletion. Every destructive action requires the
- * documented phrase to be typed before the ConfirmationDialog can confirm.
+ * documented phrase to be typed before the confirmation dialog can confirm.
+ *
+ * Visual system: "Tactile Bento" — see
+ * docs/design/stitch/q._profile_security_center/code.html.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { stateOf } from '@hushh/config';
-import type { PrivacySettings } from '@hushh/contracts';
-import {
-  ConfirmationDialog,
-  ContactAvatar,
-  EmptyState,
-  ErrorState,
-  EncryptedBadge,
-} from '~/components';
-import { useTheme } from '~/theme';
-import { LoadingBlock, NoticeBanner, useResource } from '../_layout';
+import type { Contact, Device, PrivacySettings } from '@hushh/contracts';
+import { Icon, fireHaptic, type IconName } from '~/design';
+import { useTheme, type Theme } from '~/theme';
+import { useResource } from '../_layout';
 import { getMe, updateMe } from '~/services/auth';
 import { listContacts, setBlocked } from '~/services/contacts';
-import { listDevices, revokeDevice } from '~/services/devices';
+import { listDevices, revokeDevice, safetyNumber } from '~/services/devices';
 import { realtime, type RealtimeStatus } from '~/services/realtime';
 import { errorMessage } from '~/services/api-client';
-import { unavailableMessage } from '../_layout';
-import type { Contact, Device } from '@hushh/contracts';
+
+/* ------------------------------------------------------------------ *
+ * Tactile Bento primitives
+ * ------------------------------------------------------------------ */
+
+type Tone = 'neutral' | 'primary' | 'secondary' | 'danger' | 'success' | 'elevated';
+
+function toneOf(theme: Theme, tone: Tone): { background: string; foreground: string; border: string } {
+  switch (tone) {
+    case 'primary':
+      return { background: theme.colors.primary, foreground: theme.colors.onPrimary, border: theme.colors.primary };
+    case 'secondary':
+      return { background: theme.colors.secondary, foreground: theme.colors.onSecondary, border: theme.colors.secondary };
+    case 'danger':
+      return { background: theme.colors.error, foreground: theme.colors.onError, border: theme.colors.error };
+    case 'success':
+      return { background: theme.colors.success, foreground: theme.colors.onSuccess, border: theme.colors.success };
+    case 'elevated':
+      return {
+        background: theme.colors.surfaceElevated,
+        foreground: theme.colors.onSurfaceElevated,
+        border: theme.colors.outlineVariant,
+      };
+    default:
+      return {
+        background: theme.colors.surface,
+        foreground: theme.colors.onSurface,
+        border: theme.colors.outlineVariant,
+      };
+  }
+}
+
+function Tappable({
+  onPress,
+  disabled = false,
+  label,
+  hint,
+  role = 'button',
+  selected,
+  checked,
+  style,
+  children,
+  haptic = 'light',
+}: {
+  onPress: () => void;
+  disabled?: boolean;
+  label: string;
+  hint?: string;
+  role?: 'button' | 'checkbox' | 'radio' | 'tab' | 'switch';
+  selected?: boolean;
+  checked?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+  haptic?: 'light' | 'selection' | 'none';
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole={role}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled, selected, checked }}
+      disabled={disabled}
+      onPress={() => {
+        if (haptic !== 'none') fireHaptic(haptic);
+        onPress();
+      }}
+      style={({ pressed }) => [
+        style,
+        pressed && !disabled ? { opacity: 0.9, transform: [{ scale: theme.tapScale }] } : null,
+      ]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+function Pill({
+  label,
+  tone = 'neutral',
+  onPress,
+  disabled = false,
+  accessibilityLabel,
+  leading,
+  minHeight = 36,
+  flex = false,
+}: {
+  label: string;
+  tone?: Tone;
+  onPress?: () => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  leading?: IconName;
+  minHeight?: number;
+  flex?: boolean;
+}): React.ReactElement {
+  const theme = useTheme();
+  const colors = toneOf(theme, tone);
+  const body = (
+    <>
+      {leading ? <Icon name={leading} color={colors.foreground} size={16} /> : null}
+      <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-sm'], color: colors.foreground }}>
+        {label}
+      </Text>
+    </>
+  );
+  const style: StyleProp<ViewStyle> = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.xs,
+    minHeight,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+    flex: flex ? 1 : undefined,
+  };
+  if (!onPress) return <View style={style}>{body}</View>;
+  return (
+    <Tappable
+      label={accessibilityLabel ?? label}
+      disabled={disabled}
+      onPress={onPress}
+      style={[style, disabled ? { opacity: 0.45 } : null]}
+    >
+      {body}
+    </Tappable>
+  );
+}
+
+function Avatar({
+  displayName,
+  size = 40,
+  verified = false,
+  ring,
+}: {
+  displayName: string;
+  size?: number;
+  verified?: boolean;
+  ring?: Tone;
+}): React.ReactElement {
+  const theme = useTheme();
+  const initial = (displayName.trim()[0] ?? '?').toUpperCase();
+  const radius = size / 2;
+  const ringTone = toneOf(theme, ring ?? 'neutral');
+  const ringWidth = ring && ring !== 'neutral' ? 2 : verified ? 2 : 0;
+  const ringColor = ring && ring !== 'neutral' ? ringTone.border : verified ? theme.colors.primary : 'transparent';
+  return (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={`${displayName}${verified ? ', verified identity' : ''}`}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: radius,
+        borderWidth: ringWidth,
+        borderColor: ringColor,
+        backgroundColor: theme.colors.surfaceElevated,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text allowFontScaling style={{ ...theme.typography['title-md'], color: theme.colors.onSurfaceElevated }}>
+        {initial}
+      </Text>
+    </View>
+  );
+}
+
+function SectionHeading({ title, count }: { title: string; count?: number }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <Text
+      allowFontScaling
+      accessibilityRole="header"
+      style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}
+    >
+      {title}
+      {count === undefined ? '' : ` (${count})`}
+    </Text>
+  );
+}
+
+function Banner({ text, tone = 'info' }: { text: string; tone?: 'info' | 'warn' }): React.ReactElement | null {
+  const theme = useTheme();
+  if (!text) return null;
+  const border = tone === 'warn' ? theme.colors.error : theme.colors.outline;
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        borderWidth: 1,
+        borderColor: border,
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radius.md,
+        padding: theme.spacing.md,
+      }}
+    >
+      <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface }}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
+function Skeleton({ height = 72 }: { height?: number }): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      accessibilityLabel="loading"
+      style={{
+        height,
+        borderRadius: theme.radius.xl,
+        borderWidth: 1,
+        borderColor: theme.colors.outlineVariant,
+        backgroundColor: theme.colors.surfaceElevated,
+      }}
+    />
+  );
+}
+
+function StateCard({
+  title,
+  message,
+  tone = 'neutral',
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  message: string;
+  tone?: 'neutral' | 'error';
+  actionLabel?: string;
+  onAction?: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const border = tone === 'error' ? theme.colors.error : theme.colors.outline;
+  return (
+    <View
+      accessibilityRole={tone === 'error' ? 'alert' : 'text'}
+      style={{
+        borderWidth: 1,
+        borderColor: border,
+        backgroundColor: theme.colors.surface,
+        borderRadius: theme.radius['2xl'],
+        padding: theme.spacing.xl,
+        gap: theme.spacing.sm,
+        alignItems: 'center',
+      }}
+    >
+      <Text
+        allowFontScaling
+        accessibilityRole="header"
+        style={{ ...theme.typography['title-md'], color: theme.colors.onSurface, textAlign: 'center' }}
+      >
+        {title}
+      </Text>
+      <Text
+        allowFontScaling
+        style={{
+          ...theme.typography['body-md'],
+          color: theme.colors.onSurfaceVariant,
+          textAlign: 'center',
+          maxWidth: 320,
+        }}
+      >
+        {message}
+      </Text>
+      {actionLabel && onAction ? (
+        <Pill label={actionLabel} tone="primary" onPress={onAction} minHeight={44} />
+      ) : null}
+    </View>
+  );
+}
+
+/** Hairline bento row with an optional switch or trailing pill. */
+function Row({
+  icon,
+  iconTone = 'secondary',
+  title,
+  hint,
+  mono,
+  onPress,
+  disabled = false,
+  trailing = 'chevron',
+  borderColor,
+  children,
+}: {
+  icon?: IconName;
+  iconTone?: Tone;
+  title: string;
+  hint?: string;
+  mono?: string;
+  onPress?: () => void;
+  disabled?: boolean;
+  trailing?: 'chevron' | 'none';
+  borderColor?: string;
+  children?: React.ReactNode;
+}): React.ReactElement {
+  const theme = useTheme();
+  const colors = toneOf(theme, iconTone);
+  const content = (
+    <View style={styles.rowInner}>
+      <View style={styles.rowIdentity}>
+        {icon ? <Icon name={icon} color={colors.foreground} size={22} /> : null}
+        <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
+            {title}
+          </Text>
+          {hint ? (
+            <Text allowFontScaling numberOfLines={2} style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+              {hint}
+            </Text>
+          ) : null}
+          {mono ? (
+            <Text allowFontScaling selectable numberOfLines={2} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+              {mono}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      {children}
+      {trailing === 'chevron' ? <Icon name="chevron-right" color={theme.colors.onSurfaceVariant} size={20} /> : null}
+    </View>
+  );
+  const style: StyleProp<ViewStyle> = {
+    borderWidth: 1,
+    borderColor: borderColor ?? theme.colors.outlineVariant,
+    backgroundColor: theme.colors.surface,
+    borderRadius: theme.radius.xl,
+    padding: theme.spacing.lg,
+    minHeight: 64,
+  };
+  if (!onPress) return <View style={style}>{content}</View>;
+  return (
+    <Tappable label={title} hint={hint} disabled={disabled} onPress={onPress} style={[style, disabled ? { opacity: 0.5 } : null]}>
+      {content}
+    </Tappable>
+  );
+}
+
+/** Real switch: role, checked state and a token-driven track and knob. */
+function Switch({
+  value,
+  label,
+  onToggle,
+  disabled = false,
+}: {
+  value: boolean;
+  label: string;
+  onToggle: () => void;
+  disabled?: boolean;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <Tappable
+      role="switch"
+      label={label}
+      checked={value}
+      disabled={disabled}
+      haptic="selection"
+      onPress={onToggle}
+      style={{
+        width: 52,
+        height: 32,
+        borderRadius: theme.radius.full,
+        borderWidth: 1,
+        borderColor: value ? theme.colors.primary : theme.colors.outlineVariant,
+        backgroundColor: value ? theme.colors.primary : theme.colors.surfaceElevated,
+        justifyContent: 'center',
+        paddingHorizontal: 3,
+      }}
+    >
+      <View
+        style={{
+          width: 24,
+          height: 24,
+          borderRadius: theme.radius.full,
+          backgroundColor: value ? theme.colors.onPrimary : theme.colors.outline,
+          transform: [{ translateX: value ? 20 : 0 }],
+        }}
+      />
+    </Tappable>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Screen
+ * ------------------------------------------------------------------ */
 
 type ConfirmKind = 'revoke-device' | 'delete-account';
 interface Confirm {
@@ -50,21 +445,48 @@ export default function SecurityRoute(): React.ReactElement {
   const me = useResource(['me'], getMe);
 
   const [status, setStatus] = useState<RealtimeStatus>(() => realtime.getStatus());
-  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [stage, setStage] = useState<Confirm | null>(null);
   const [dialog, setDialog] = useState<Confirm | null>(null);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [codes, setCodes] = useState<Record<string, string>>({});
 
   useEffect(() => realtime.subscribeStatus(setStatus), []);
 
   const privacy: PrivacySettings | undefined = me.data?.privacy;
   const deviceList = useMemo(() => devices.data ?? [], [devices.data]);
   const contactList = useMemo(() => contacts.data ?? [], [contacts.data]);
-  const verified = useMemo(() => contactList.filter((contact) => contact.verified && !contact.fingerprintChanged), [contactList]);
+  const verified = useMemo(
+    () => contactList.filter((contact) => contact.verified && !contact.fingerprintChanged),
+    [contactList],
+  );
   const unverified = useMemo(() => contactList.filter((contact) => !contact.verified), [contactList]);
   const changed = useMemo(() => contactList.filter((contact) => contact.fingerprintChanged), [contactList]);
   const blocked = useMemo(() => contactList.filter((contact) => contact.isBlocked), [contactList]);
+
+  /** Trust Check codes are derived locally; a missing adapter says so. */
+  useEffect(() => {
+    let alive = true;
+    const run = async (): Promise<void> => {
+      const local = me.data?.identityFingerprint;
+      if (!local) return;
+      const next: Record<string, string> = {};
+      for (const contact of verified) {
+        if (!contact.fingerprint) continue;
+        try {
+          next[contact.id] = await safetyNumber(local, contact.fingerprint);
+        } catch {
+          // No adapter in this build: the row keeps its "unavailable" copy.
+        }
+      }
+      if (alive) setCodes(next);
+    };
+    void run();
+    return () => {
+      alive = false;
+    };
+  }, [me.data?.identityFingerprint, verified]);
 
   const loading = devices.loading || contacts.loading || me.loading;
   const offline = devices.offline || contacts.offline || me.offline;
@@ -97,7 +519,7 @@ export default function SecurityRoute(): React.ReactElement {
         router.replace('/(onboarding)/welcome');
       }
       setDialog(null);
-      setConfirm(null);
+      setStage(null);
       setTyped('');
     } catch (cause) {
       setNotice(errorMessage(cause));
@@ -121,385 +543,541 @@ export default function SecurityRoute(): React.ReactElement {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <Text
-        allowFontScaling
-        accessibilityRole="header"
-        style={{ ...theme.typography.title, color: theme.colors.textPrimary, paddingTop: 8 }}
-      >
-        security centre
-      </Text>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* ---- Header ---- */}
+        <View style={styles.header}>
+          <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+            <Text
+              allowFontScaling
+              accessibilityRole="header"
+              style={{ ...theme.typography['headline-lg'], color: theme.colors.onBackground }}
+            >
+              Security Centre
+            </Text>
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+              @{me.data?.username ?? 'unknown'} · realtime {status}
+            </Text>
+          </View>
+          <Pill
+            label={me.data?.identityFingerprint ? 'Protected' : 'Unverified'}
+            tone={me.data?.identityFingerprint ? 'success' : 'neutral'}
+            leading="shield-check"
+            accessibilityLabel={
+              me.data?.identityFingerprint ? 'your identity fingerprint is stored' : 'no identity fingerprint stored'
+            }
+          />
+        </View>
 
-      <NoticeBanner text={notice ?? ''} tone={notice ? 'warn' : 'info'} />
+        <Banner text={notice ?? ''} tone={notice ? 'warn' : 'info'} />
 
-      {loading ? <LoadingBlock rows={4} /> : null}
-      {!loading && offline ? (
-        <ErrorState offline message="You are offline. Security state cannot be loaded or changed right now." onRetry={() => {
-          devices.reload();
-          contacts.reload();
-          me.reload();
-        }} />
-      ) : null}
-      {!loading && !offline && failure ? <ErrorState message={failure} onRetry={devices.reload} /> : null}
+        {loading ? (
+          <View style={{ gap: theme.spacing.sm }}>
+            <Skeleton height={132} />
+            <Skeleton />
+            <Skeleton />
+          </View>
+        ) : null}
+        {!loading && offline ? (
+          <StateCard
+            tone="error"
+            title="offline"
+            message="You are offline. Security state cannot be loaded or changed right now."
+            actionLabel="retry"
+            onAction={() => {
+              devices.reload();
+              contacts.reload();
+              me.reload();
+            }}
+          />
+        ) : null}
+        {!loading && !offline && failure ? (
+          <StateCard
+            tone="error"
+            title="security state unavailable"
+            message={failure}
+            actionLabel="retry"
+            onAction={() => {
+              devices.reload();
+              contacts.reload();
+              me.reload();
+            }}
+          />
+        ) : null}
 
-      <ScrollView contentContainerStyle={styles.sections}>
-        <Section title="this session">
-          <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
-            realtime connection: {status}
-          </Text>
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            {status === 'connected'
-              ? 'Events are delivered over the authenticated socket and acked one by one.'
-              : 'The socket is not delivering events; actions still go over REST.'}
-          </Text>
-        </Section>
+        {/* ---- This session ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="This session" />
+          <Row
+            icon={status === 'connected' ? 'bolt' : 'wifi-off'}
+            iconTone={status === 'connected' ? 'success' : 'danger'}
+            title={`realtime: ${status}`}
+            hint={
+              status === 'connected'
+                ? 'Events are delivered over the authenticated socket and acked one by one.'
+                : 'The socket is not delivering events; actions still go over REST.'
+            }
+            trailing="none"
+          />
+        </View>
 
-        <Section title={`devices (${deviceList.length})`}>
+        {/* ---- Devices ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Devices" count={deviceList.length} />
           {deviceList.length === 0 ? (
-            <EmptyState
+            <StateCard
               title="no devices"
               message="Register this device so it can receive calls and notifications."
               actionLabel="reload"
               onAction={devices.reload}
             />
           ) : (
-            deviceList.map((device) => (
-              <View
-                key={device.id}
-                style={[styles.row, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
-              >
-                <View style={styles.rowText}>
-                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                    {device.name} · {device.platform}
-                  </Text>
-                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                    {device.revokedAt ? `revoked ${new Date(device.revokedAt).toLocaleString()}` : 'active'}
-                    {device.lastSeenAt ? ` · seen ${new Date(device.lastSeenAt).toLocaleString()}` : ''}
-                  </Text>
-                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                    {device.fingerprint}
-                  </Text>
-                </View>
-                <EncryptedBadge verified={device.verified} />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`revoke ${device.name}`}
-                  disabled={Boolean(device.revokedAt) || busy}
-                  onPress={() => {
-                    setConfirm({ kind: 'revoke-device', device });
-                    setTyped('');
-                  }}
-                  style={styles.danger}
+            <View style={{ gap: theme.spacing.sm }}>
+              {deviceList.map((device) => (
+                <Row
+                  key={device.id}
+                  icon={device.revokedAt ? 'lock' : 'widget'}
+                  iconTone={device.revokedAt ? 'neutral' : device.verified ? 'primary' : 'secondary'}
+                  title={`${device.name} · ${device.platform}`}
+                  hint={
+                    device.revokedAt
+                      ? `revoked ${new Date(device.revokedAt).toLocaleString()}`
+                      : device.lastSeenAt
+                        ? `active · seen ${new Date(device.lastSeenAt).toLocaleString()}`
+                        : 'active'
+                  }
+                  mono={device.fingerprint}
+                  trailing="none"
                 >
-                  <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.danger }}>
-                    {device.revokedAt ? 'revoked' : 'revoke'}
-                  </Text>
-                </Pressable>
-              </View>
-            ))
+                  <Pill
+                    label={device.revokedAt ? 'revoked' : 'revoke'}
+                    tone={device.revokedAt ? 'elevated' : 'danger'}
+                    accessibilityLabel={`revoke ${device.name}`}
+                    disabled={Boolean(device.revokedAt) || busy}
+                    onPress={() => {
+                      setStage({ kind: 'revoke-device', device });
+                      setTyped('');
+                    }}
+                  />
+                </Row>
+              ))}
+            </View>
           )}
-        </Section>
+        </View>
 
-        <Section title={`verified identities (${verified.length})`}>
+        {/* ---- Trust Check ---- */}
+        <View
+          style={{
+            borderWidth: 1,
+            borderColor: theme.colors.outlineVariant,
+            backgroundColor: theme.colors.surface,
+            borderRadius: theme.radius['2xl'],
+            padding: theme.spacing.xl,
+            gap: theme.spacing.md,
+          }}
+        >
+          <View style={styles.trustHeader}>
+            <Text
+              allowFontScaling
+              accessibilityRole="header"
+              style={{ ...theme.typography['headline-md'], color: theme.colors.onSurface }}
+            >
+              Trust Check
+            </Text>
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.success }}>
+              {verified.length} verified
+            </Text>
+          </View>
+          <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+            Compare your voice code with a friend in person or on a call to confirm nobody is listening in. The code
+            below is derived from both identity fingerprints on this device.
+          </Text>
           {verified.length === 0 ? (
-            <EmptyState
+            <StateCard
               title="nothing verified"
               message="Compare a safety number in person, or scan their invite QR, to verify an identity."
               actionLabel="scan a QR code"
               onAction={() => router.push('/scan/index')}
             />
           ) : (
-            verified.map((contact) => (
-              <View key={contact.id} style={[styles.row, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-                <ContactAvatar displayName={contact.displayName} size={36} verified />
-                <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary, flex: 1 }}>
-                  {contact.displayName}
-                </Text>
-                <EncryptedBadge verified />
-              </View>
-            ))
+            <View style={{ gap: theme.spacing.sm }}>
+              {verified.map((contact) => (
+                <View
+                  key={contact.id}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: theme.spacing.md,
+                    borderWidth: 1,
+                    borderColor: theme.colors.outlineVariant,
+                    backgroundColor: theme.colors.surfaceElevated,
+                    borderRadius: theme.radius.xl,
+                    padding: theme.spacing.md,
+                  }}
+                >
+                  <View style={styles.rowIdentity}>
+                    <Avatar displayName={contact.displayName} size={40} verified />
+                    <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                      <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
+                        {contact.displayName}
+                      </Text>
+                      <Text
+                        allowFontScaling
+                        selectable
+                        style={{ ...theme.typography['mono-md'], color: theme.colors.primary }}
+                      >
+                        {codes[contact.id] ?? 'code unavailable — the crypto adapter is not exposed in this build'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.success }}>
+                    Verified
+                  </Text>
+                </View>
+              ))}
+            </View>
           )}
-        </Section>
+        </View>
 
-        <Section title={`unverified identities (${unverified.length})`}>
-          {unverified.map((contact) => (
-            <Pressable
-              key={contact.id}
-              accessibilityRole="button"
-              accessibilityLabel={`verify ${contact.displayName}`}
-              onPress={() => router.push(`/contacts/${contact.id}`)}
-              style={[styles.row, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
-            >
-              <ContactAvatar displayName={contact.displayName} size={36} />
-              <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary, flex: 1 }}>
-                {contact.displayName}
-              </Text>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
-                verify
-              </Text>
-            </Pressable>
-          ))}
-        </Section>
+        {/* ---- Verified identities ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Verified identities" count={verified.length} />
+          {verified.length === 0 ? (
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+              Nothing here yet.
+            </Text>
+          ) : (
+            <View style={{ gap: theme.spacing.sm }}>
+              {verified.map((contact) => (
+                <Row
+                  key={contact.id}
+                  icon="shield-check"
+                  iconTone="success"
+                  title={contact.displayName}
+                  hint={`@${contact.username}`}
+                  mono={contact.fingerprint ?? 'no fingerprint stored'}
+                  onPress={() => router.push(`/contacts/${contact.id}`)}
+                >
+                  <Pill label="verified" tone="success" />
+                </Row>
+              ))}
+            </View>
+          )}
+        </View>
 
-        <Section title={`fingerprint changes (${changed.length})`}>
+        {/* ---- Unverified identities ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Unverified identities" count={unverified.length} />
+          {unverified.length === 0 ? (
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+              Everyone in your circle has been compared.
+            </Text>
+          ) : (
+            <View style={{ gap: theme.spacing.sm }}>
+              {unverified.map((contact) => (
+                <Row
+                  key={contact.id}
+                  icon="shield-check"
+                  iconTone="secondary"
+                  title={contact.displayName}
+                  hint={`@${contact.username} · encrypted, identity not compared`}
+                  onPress={() => router.push(`/contacts/${contact.id}`)}
+                >
+                  <Pill
+                    label="verify"
+                    tone="primary"
+                    accessibilityLabel={`verify ${contact.displayName}`}
+                    onPress={() => router.push(`/scan/index?contact=${encodeURIComponent(contact.id)}`)}
+                  />
+                </Row>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* ---- Fingerprint changes ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Fingerprint changes" count={changed.length} />
           {changed.length === 0 ? (
-            <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
               No identity has changed since it was verified.
             </Text>
           ) : (
-            changed.map((contact) => (
-              <Pressable
-                key={contact.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${contact.displayName} identity changed, open to re-verify`}
-                onPress={() => router.push(`/contacts/${contact.id}`)}
-                style={[styles.row, { borderColor: theme.colors.danger, backgroundColor: theme.colors.surface }]}
-              >
-                <View style={styles.rowText}>
-                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                    {contact.displayName}
-                  </Text>
-                  <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.danger }}>
-                    identity changed — compare the safety number again before sending anything
-                  </Text>
-                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                    {contact.fingerprint ?? 'no fingerprint'}
-                  </Text>
-                </View>
-              </Pressable>
-            ))
+            <View style={{ gap: theme.spacing.sm }}>
+              {changed.map((contact) => (
+                <Row
+                  key={contact.id}
+                  icon="alert"
+                  iconTone="danger"
+                  title={contact.displayName}
+                  hint="identity changed — compare the safety number again before sending anything"
+                  mono={contact.fingerprint ?? 'no fingerprint stored'}
+                  borderColor={theme.colors.error}
+                  onPress={() => router.push(`/contacts/${contact.id}`)}
+                  trailing="none"
+                >
+                  <Pill
+                    label="re-verify"
+                    tone="danger"
+                    accessibilityLabel={`re-verify ${contact.displayName}`}
+                    onPress={() => router.push(`/scan/index?contact=${encodeURIComponent(contact.id)}`)}
+                  />
+                </Row>
+              ))}
+            </View>
           )}
-        </Section>
+        </View>
 
-        <Section title="privacy settings">
+        {/* ---- Privacy settings ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Privacy" />
           {!privacy ? (
-            <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
-              Privacy settings could not be read.
-            </Text>
+            <StateCard
+              title="privacy settings unavailable"
+              message="The server did not return your privacy settings, so they cannot be shown or changed here."
+              actionLabel="retry"
+              onAction={me.reload}
+            />
           ) : (
-            <>
-              <ToggleRow
-                label="read receipts"
-                value={privacy.readReceipts}
-                onToggle={() => void setPrivacy({ readReceipts: !privacy.readReceipts })}
-              />
-              <ToggleRow
-                label="play receipts"
-                value={privacy.playReceipts}
-                onToggle={() => void setPrivacy({ playReceipts: !privacy.playReceipts })}
-              />
-              <ToggleRow
-                label="allow address book discovery"
-                value={privacy.allowAddressBookDiscovery}
-                onToggle={() => void setPrivacy({ allowAddressBookDiscovery: !privacy.allowAddressBookDiscovery })}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`who can see when you were last online: ${privacy.lastSeen}`}
+            <View style={{ gap: theme.spacing.sm }}>
+              <Row title="read receipts" trailing="none" icon="check" iconTone="secondary">
+                <Switch
+                  value={privacy.readReceipts}
+                  label="read receipts"
+                  disabled={busy}
+                  onToggle={() => void setPrivacy({ readReceipts: !privacy.readReceipts })}
+                />
+              </Row>
+              <Row title="play receipts" trailing="none" icon="check" iconTone="secondary">
+                <Switch
+                  value={privacy.playReceipts}
+                  label="play receipts"
+                  disabled={busy}
+                  onToggle={() => void setPrivacy({ playReceipts: !privacy.playReceipts })}
+                />
+              </Row>
+              <Row title="allow address book discovery" trailing="none" icon="users" iconTone="secondary">
+                <Switch
+                  value={privacy.allowAddressBookDiscovery}
+                  label="allow address book discovery"
+                  disabled={busy}
+                  onToggle={() =>
+                    void setPrivacy({ allowAddressBookDiscovery: !privacy.allowAddressBookDiscovery })
+                  }
+                />
+              </Row>
+              <Row
+                title="last seen visible to"
+                mono={`${privacy.lastSeen} · tap to change`}
+                icon="clock"
                 onPress={() =>
                   void setPrivacy({
                     lastSeen: LAST_SEEN[(LAST_SEEN.indexOf(privacy.lastSeen) + 1) % LAST_SEEN.length] ?? 'contacts',
                   })
                 }
-                style={[styles.row, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
-              >
-                <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary, flex: 1 }}>
-                  last seen visible to
-                </Text>
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
-                  {privacy.lastSeen} · tap to change
-                </Text>
-              </Pressable>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                transcription: {stateOf('FEATURE_TRANSCRIPTION')} — {unavailableMessage('FEATURE_TRANSCRIPTION', 'Transcription')}
+                trailing="none"
+              />
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+                transcription: {stateOf('FEATURE_TRANSCRIPTION')} — Transcription is not available yet.
               </Text>
-            </>
+            </View>
           )}
-        </Section>
+        </View>
 
-        <Section title={`blocked (${blocked.length})`}>
+        {/* ---- Blocked ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Blocked" count={blocked.length} />
           {blocked.length === 0 ? (
-            <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
               Nobody is blocked.
             </Text>
           ) : (
-            blocked.map((contact) => (
-              <View key={contact.id} style={[styles.row, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-                <ContactAvatar displayName={contact.displayName} size={36} />
-                <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary, flex: 1 }}>
-                  {contact.displayName}
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`unblock ${contact.displayName}`}
-                  disabled={busy}
-                  onPress={() => void toggleBlock(contact)}
-                  style={styles.danger}
+            <View style={{ gap: theme.spacing.sm }}>
+              {blocked.map((contact) => (
+                <Row
+                  key={contact.id}
+                  icon="close"
+                  iconTone="neutral"
+                  title={contact.displayName}
+                  hint={`@${contact.username}`}
+                  trailing="none"
                 >
-                  <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.danger }}>
-                    unblock
-                  </Text>
-                </Pressable>
-              </View>
-            ))
+                  <Pill
+                    label="unblock"
+                    tone="danger"
+                    accessibilityLabel={`unblock ${contact.displayName}`}
+                    disabled={busy}
+                    onPress={() => void toggleBlock(contact)}
+                  />
+                </Row>
+              ))}
+            </View>
           )}
-        </Section>
+        </View>
 
-        <Section title="account">
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            multi-device: {stateOf('FEATURE_MULTIDEVICE')}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
+        {/* ---- Account ---- */}
+        <View style={styles.section}>
+          <SectionHeading title="Account" />
+          <Row
+            title="multi-device"
+            mono={`rollout state: ${stateOf('FEATURE_MULTIDEVICE')}`}
+            icon="widget"
+            trailing="none"
+          />
+          <Pill
+            label="delete account"
+            tone="danger"
             accessibilityLabel="delete your account"
             disabled={busy}
             onPress={() => {
-              setConfirm({ kind: 'delete-account' });
+              setStage({ kind: 'delete-account' });
               setTyped('');
             }}
-            style={[styles.destroy, { borderColor: theme.colors.danger }]}
-          >
-            <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.danger }}>
-              delete account
-            </Text>
-          </Pressable>
-        </Section>
+            minHeight={52}
+            flex
+          />
+        </View>
       </ScrollView>
 
-      {/* Step 1 — the phrase. Step 2 is the ConfirmationDialog below. */}
-      {confirm ? (
-        <View style={[styles.phrasePanel, { borderColor: theme.colors.danger, backgroundColor: theme.colors.surface }]}>
-          <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography.label, color: theme.colors.danger }}>
-            type {PHRASES[confirm.kind]} to continue
+      {/* ---- Step 1: the phrase ---- */}
+      {stage ? (
+        <View
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            borderTopWidth: 1,
+            borderColor: stage.kind === 'delete-account' ? theme.colors.error : theme.colors.outlineVariant,
+            backgroundColor: theme.colors.surface,
+            padding: theme.spacing.xl,
+            gap: theme.spacing.md,
+          }}
+        >
+          <Text
+            allowFontScaling
+            accessibilityRole="header"
+            style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}
+          >
+            type {PHRASES[stage.kind]} to continue
           </Text>
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            {confirm.kind === 'revoke-device'
-              ? `Revoking ${confirm.device?.name ?? 'this device'} signs it out immediately and deletes its key material.`
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            {stage.kind === 'revoke-device'
+              ? `Revoking ${stage.device?.name ?? 'this device'} signs it out immediately and deletes its key material.`
               : 'Deleting your account removes your identity, devices, contacts and every Drop you sent or received.'}
           </Text>
           <TextInput
-            accessibilityLabel={`confirmation phrase ${PHRASES[confirm.kind]}`}
-            placeholder={PHRASES[confirm.kind]}
-            placeholderTextColor={theme.colors.textSecondary}
+            accessibilityLabel={`confirmation phrase ${PHRASES[stage.kind]}`}
+            placeholder={PHRASES[stage.kind]}
+            placeholderTextColor={theme.colors.outline}
             autoCapitalize="characters"
             autoCorrect={false}
             value={typed}
             onChangeText={setTyped}
-            style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.textPrimary }]}
+            style={[
+              styles.input,
+              { borderColor: theme.colors.outlineVariant, color: theme.colors.onSurface },
+            ]}
           />
           <View style={styles.phraseActions}>
-            <Pressable
-              accessibilityRole="button"
+            <Pill
+              label="cancel"
               accessibilityLabel="cancel"
               onPress={() => {
-                setConfirm(null);
+                setStage(null);
                 setTyped('');
               }}
-              style={[styles.phraseButton, { borderColor: theme.colors.border }]}
-            >
-              <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                cancel
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
+              minHeight={48}
+              flex
+            />
+            <Pill
+              label="continue"
+              tone="danger"
               accessibilityLabel="continue to confirmation"
-              disabled={typed.trim().toUpperCase() !== PHRASES[confirm.kind]}
-              onPress={() => setDialog(confirm)}
-              style={[
-                styles.phraseButton,
-                {
-                  borderColor: theme.colors.danger,
-                  opacity: typed.trim().toUpperCase() === PHRASES[confirm.kind] ? 1 : 0.4,
-                },
-              ]}
-            >
-              <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.danger }}>
-                continue
-              </Text>
-            </Pressable>
+              disabled={typed.trim().toUpperCase() !== PHRASES[stage.kind]}
+              onPress={() => setDialog(stage)}
+              minHeight={48}
+              flex
+            />
           </View>
         </View>
       ) : null}
 
-      <ConfirmationDialog
-        visible={dialog !== null}
-        destructive
-        title={dialog?.kind === 'delete-account' ? 'delete your account?' : 'revoke this device?'}
-        message={
-          dialog?.kind === 'delete-account'
-            ? 'This cannot be undone. Every Drop, capsule, wave and contact relationship is removed.'
-            : `The device is signed out immediately and its key material is deleted.`
-        }
-        confirmationPhrase={dialog ? PHRASES[dialog.kind] : undefined}
-        confirmLabel={dialog?.kind === 'delete-account' ? 'delete account' : 'revoke device'}
-        onConfirm={() => {
-          void execute();
-        }}
-        onCancel={() => {
-          setDialog(null);
-        }}
-      />
+      {/* ---- Step 2: the confirmation dialog ---- */}
+      <Modal visible transparent animationType="fade" onRequestClose={() => setDialog(null)} statusBarTranslucent>
+        <View style={styles.backdropWrap}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="cancel"
+            onPress={() => setDialog(null)}
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.onBackground, opacity: 0.5 }]}
+          />
+          {dialog ? (
+            <View
+              accessibilityViewIsModal
+              style={{
+                width: '100%',
+                borderWidth: 1,
+                borderColor: theme.colors.error,
+                backgroundColor: theme.colors.surface,
+                borderRadius: theme.radius.lg,
+                padding: theme.spacing.xl,
+                gap: theme.spacing.md,
+              }}
+            >
+              <Text
+                allowFontScaling
+                accessibilityRole="header"
+                style={{ ...theme.typography['headline-md'], color: theme.colors.onSurface }}
+              >
+                {dialog.kind === 'delete-account' ? 'delete your account?' : 'revoke this device?'}
+              </Text>
+              <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+                {dialog.kind === 'delete-account'
+                  ? 'This cannot be undone. Every Drop, capsule, wave and contact relationship is removed.'
+                  : 'The device is signed out immediately and its key material is deleted.'}
+              </Text>
+              <Text
+                allowFontScaling
+                style={{ ...theme.typography['mono-sm'], color: theme.colors.error, textTransform: 'uppercase' }}
+              >
+                type {PHRASES[dialog.kind]} to confirm
+              </Text>
+              <View style={styles.phraseActions}>
+                <Pill
+                  label="cancel"
+                  accessibilityLabel="cancel"
+                  onPress={() => setDialog(null)}
+                  minHeight={48}
+                  flex
+                />
+                <Pill
+                  label={dialog.kind === 'delete-account' ? 'delete account' : 'revoke device'}
+                  tone="danger"
+                  accessibilityLabel={dialog.kind === 'delete-account' ? 'delete account' : 'revoke device'}
+                  disabled={busy}
+                  onPress={() => void execute()}
+                  minHeight={48}
+                  flex
+                />
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <View style={styles.section}>
-      <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}>
-        {title}
-      </Text>
-      {children}
-    </View>
-  );
-}
-
-function ToggleRow({
-  label,
-  value,
-  onToggle,
-}: {
-  label: string;
-  value: boolean;
-  onToggle: () => void;
-}): React.ReactElement {
-  const theme = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="switch"
-      accessibilityState={{ checked: value }}
-      accessibilityLabel={label}
-      onPress={onToggle}
-      style={[styles.row, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}
-    >
-      <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary, flex: 1 }}>
-        {label}
-      </Text>
-      <View
-        style={[
-          styles.switchTrack,
-          { backgroundColor: value ? theme.colors.accent : theme.colors.elevated, borderColor: theme.colors.border },
-        ]}
-      >
-        <View style={[styles.switchKnob, { backgroundColor: value ? theme.colors.background : theme.colors.textSecondary }]} />
-      </View>
-    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 20, gap: 10 },
-  sections: { gap: 16, paddingBottom: 32 },
+  screen: { flex: 1 },
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 20, flexGrow: 1 },
+  header: { paddingTop: 8, flexDirection: 'row', alignItems: 'center', gap: 12 },
   section: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, padding: 12 },
-  rowText: { flex: 1, gap: 2 },
-  danger: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 10 },
-  destroy: { borderWidth: 1, borderRadius: 999, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-  switchTrack: { width: 52, height: 30, borderRadius: 999, borderWidth: 1, justifyContent: 'center', paddingHorizontal: 3 },
-  switchKnob: { width: 22, height: 22, borderRadius: 999 },
-  phrasePanel: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 10 },
-  phraseActions: { flexDirection: 'row', gap: 10 },
-  phraseButton: { flex: 1, borderWidth: 1, borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  trustHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rowInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  rowIdentity: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 },
+  phraseActions: { flexDirection: 'row', gap: 12 },
   input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, minHeight: 48 },
+  backdropWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
 });

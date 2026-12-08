@@ -18,8 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, LoadingSkeleton } from '~/components';
 import { useFontsReady, useTheme } from '~/theme';
 import { useOnline } from '../_layout';
-import { registerDevice } from '~/services/devices';
-import { createLocalDeviceRegistration } from '~/services/devices';
+import { createLocalDeviceRegistration, registerDevice } from '~/services/devices';
 import { getAccessToken } from '~/services/token-store';
 import { errorMessage } from '~/services/api-client';
 import { OnboardingHeader, PillButton } from './welcome';
@@ -120,6 +119,35 @@ export default function IdentityRoute(): React.ReactElement {
     );
   }
 
+  if (phase === 'idle' && !fingerprint && !hasAccount) {
+    // Nothing to attach an identity to yet: send the visitor to the account
+    // screens instead of finishing onboarding without an account.
+    return (
+      <View
+        style={[
+          styles.wrap,
+          {
+            backgroundColor: theme.colors.background,
+            paddingTop: insets.top + theme.spacing['3xl'],
+            paddingBottom: insets.bottom + theme.spacing['3xl'],
+          },
+        ]}
+      >
+        <OnboardingHeader step="STEP 3 OF 5" onBack={() => router.back()} />
+        <View style={styles.body}>
+          <EmptyState
+            title="no account on this device yet"
+            message="HUSSH generates an X25519 + Ed25519 identity in the platform keystore while creating your account. Only public material is ever uploaded."
+            actionLabel="create your HUSSH"
+            onAction={() => router.push('/(onboarding)/create-account')}
+            secondaryActionLabel="sign in"
+            onSecondaryAction={() => router.push('/(onboarding)/sign-in')}
+          />
+        </View>
+      </View>
+    );
+  }
+
   if (phase === 'idle' && !fingerprint) {
     return (
       <View
@@ -132,10 +160,7 @@ export default function IdentityRoute(): React.ReactElement {
           },
         ]}
       >
-        <OnboardingHeader
-          step={hasAccount ? 'STEP 2 OF 2' : 'STEP 4 OF 5'}
-          onBack={() => router.back()}
-        />
+        <OnboardingHeader step="STEP 2 OF 2" onBack={() => router.back()} />
         <View style={styles.body}>
           <EmptyState
             title="no device identity yet"
@@ -246,6 +271,7 @@ const styles = StyleSheet.create({
   wrap: {
     flex: 1,
     paddingHorizontal: 20,
+    justifyContent: 'center',
   },
   body: {
     flex: 1,

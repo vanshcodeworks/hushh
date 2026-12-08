@@ -22,3 +22,6 @@ apps/mobile/.expo-export/
 # local credential probes — never commit
 scripts/upstash-check.mjs
 scripts/b2-check.mjs
+
+# one-shot codemods / local probes
+scripts/migrate-tokens.mjs

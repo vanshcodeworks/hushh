@@ -41,10 +41,10 @@ export function OnboardingBack({ onPress }: { onPress: () => void }): React.Reac
       <View
         style={[
           styles.chevron,
-          { borderLeftColor: theme.colors.textSecondary, borderBottomColor: theme.colors.textSecondary },
+          { borderLeftColor: theme.colors.onSurfaceVariant, borderBottomColor: theme.colors.onSurfaceVariant },
         ]}
       />
-      <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textSecondary }}>
+      <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onSurfaceVariant }}>
         back
       </Text>
     </TouchableOpacity>

@@ -8,7 +8,7 @@
  * (Tactile Bento: Sandstone ground, Paper White bento cards, Cobalt accent).
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '~/design';
@@ -36,15 +36,16 @@ export default function WelcomeRoute(): React.ReactElement {
   }
 
   return (
-    <View
-      style={[
-        styles.wrap,
-        {
-          backgroundColor: theme.colors.background,
-          paddingTop: insets.top + theme.spacing['3xl'],
-          paddingBottom: insets.bottom + theme.spacing['3xl'],
-        },
-      ]}
+    <ScrollView
+      style={[styles.wrap, { backgroundColor: theme.colors.background }]}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.spacing['3xl'],
+        paddingBottom: insets.bottom + theme.spacing['3xl'],
+        paddingHorizontal: theme.spacing.pageMargin,
+        justifyContent: 'space-between',
+        gap: theme.spacing.xl,
+        flexGrow: 1,
+      }}
     >
       {/* Top header: wordmark + availability pill */}
       <View style={styles.header}>
@@ -230,7 +231,7 @@ export default function WelcomeRoute(): React.ReactElement {
           Widgets rollout: {stateOf('FEATURE_WIDGETS')} · Calls rollout: {stateOf('FEATURE_CALLS')}
         </Text>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -401,12 +402,7 @@ export function TextButton({
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    paddingHorizontal: 20,
-    justifyContent: 'space-between',
-    gap: 24,
-  },
+  wrap: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

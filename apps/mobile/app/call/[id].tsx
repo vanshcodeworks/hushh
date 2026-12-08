@@ -1014,12 +1014,16 @@ function ControlPill({
   mark,
   active,
   tone = 'default',
+  disabled = false,
+  hint,
   onPress,
 }: {
   label: string;
   mark: MarkName;
   active?: boolean;
   tone?: 'default' | 'danger';
+  disabled?: boolean;
+  hint?: string;
   onPress: () => void;
 }): React.ReactElement {
   const theme = useTheme();
@@ -1035,9 +1039,11 @@ function ControlPill({
   return (
     <PressableScale
       label={label.toLowerCase()}
+      hint={hint}
+      disabled={disabled}
       onPress={onPress}
       haptic="medium"
-      style={{ alignItems: 'center', gap: theme.spacing.xs }}
+      style={{ alignItems: 'center', gap: theme.spacing.xs, opacity: disabled ? 0.45 : 1 }}
     >
       <View
         style={{
