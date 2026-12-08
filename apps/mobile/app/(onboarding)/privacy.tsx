@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { WaveLoading } from '~/components/WaveLoading';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '~/design';
@@ -28,7 +29,7 @@ export default function PrivacyRoute(): React.ReactElement {
   if (!fontsReady) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color={theme.colors.primary} />
+        <WaveLoading />
       </View>
     );
   }

@@ -9,6 +9,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { WaveLoading } from '~/components/WaveLoading';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '~/design';
@@ -34,7 +35,7 @@ export default function WelcomeRoute(): React.ReactElement {
     // Text must never flash in a fallback font: paint the ground and wait.
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color={theme.colors.primary} />
+        <WaveLoading />
       </View>
     );
   }

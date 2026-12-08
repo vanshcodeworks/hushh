@@ -60,7 +60,7 @@ export function VoiceButton({
 
   React.useEffect(() => {
     const st = theme.motion.stateTransition;
-    ringScale.value = withTiming(live ? 1.16 : 1, { duration: st.duration, easing: Easing.bezier(...st.easing) });
+    ringScale.value = withTiming(live ? 1.07 : 1, { duration: st.duration, easing: Easing.bezier(...st.easing) });
   }, [live, ringScale, theme.motion]);
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -113,9 +113,6 @@ export function VoiceButton({
           ) : (
             <View style={styles.stopLayer}>
               <View style={[styles.stop, { backgroundColor: theme.colors.error }]} />
-              <Text allowFontScaling style={[theme.typography['mono-md'], { color: theme.colors.onSurface, fontVariant: ['tabular-nums'] }]}>
-                {Math.max(1, Math.round(durationMs / 1000))}s
-              </Text>
             </View>
           )}
         </AnimatedPressable>

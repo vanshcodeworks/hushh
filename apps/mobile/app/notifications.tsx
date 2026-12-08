@@ -380,7 +380,7 @@ export default function NotificationsRoute(): React.ReactElement {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <View style={styles.statusRow}>
           <View
             style={[

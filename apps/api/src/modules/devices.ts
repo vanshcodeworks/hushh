@@ -12,7 +12,12 @@ function deviceFingerprintOf(device: {
   identityPublicKey: string;
   signingPublicKey: string;
 }): string {
-  return createHash('sha256').update(`${device.identityPublicKey}:${device.signingPublicKey}`).digest('hex');
+  // Must match @hushh/crypto fingerprintOf: SHA-256 over the raw public-key
+  // bytes (identity || signing), not over their base64 text. Decryption AAD
+  // binds this fingerprint, so any divergence breaks every envelope.
+  return createHash('sha256')
+    .update(Buffer.concat([Buffer.from(device.identityPublicKey, 'base64'), Buffer.from(device.signingPublicKey, 'base64')]))
+    .digest('hex');
 }
 
 export function registerDevices(app: FastifyInstance, opts: { hub: RealtimeHub }): void {
@@ -92,7 +97,7 @@ export function registerDevices(app: FastifyInstance, opts: { hub: RealtimeHub }
       id: d.id,
       name: d.name,
       platform: d.platform,
-      fingerprint: d.fingerprint,
+      fingerprint: deviceFingerprintOf(d),
       verified: d.verified,
       createdAt: d.createdAt.toISOString(),
       revokedAt: d.revokedAt ? d.revokedAt.toISOString() : null,
@@ -144,7 +149,7 @@ export function registerDevices(app: FastifyInstance, opts: { hub: RealtimeHub }
           signedPreKeySignature: device.signedPreKeySignature,
           oneTimePreKeys: unconsumed.map((k) => ({ id: k.keyId, publicKey: k.publicKey })),
           registrationId: device.registrationId,
-          fingerprint: device.fingerprint,
+          fingerprint: deviceFingerprintOf(device),
         });
       }
       return { userId: params.userId, devices: bundles };

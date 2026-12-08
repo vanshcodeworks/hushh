@@ -12,6 +12,7 @@
  */
 import React, { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { WaveLoading } from '~/components/WaveLoading';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorState, LoadingSkeleton } from '~/components';
@@ -95,7 +96,7 @@ export default function CreateAccountRoute(): React.ReactElement {
   if (!fontsReady) {
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.background, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator color={theme.colors.primary} />
+        <WaveLoading />
       </View>
     );
   }

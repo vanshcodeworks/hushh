@@ -37,7 +37,11 @@ export async function getUploadUrl(request: MediaUploadRequest): Promise<MediaUp
 export async function uploadCiphertext(bytes: Uint8Array, upload: MediaUploadResponse): Promise<void> {
   if (upload.method !== 'PUT') throw new Error('Unsupported upload method');
   const resolved = resolveMediaUrl(upload.uploadUrl);
-  const headers: Record<string, string> = { ...upload.requiredHeaders, 'Content-Type': 'application/octet-stream' };
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(upload.requiredHeaders)) {
+    if (key.toLowerCase() !== 'content-type') headers[key] = value;
+  }
+  headers['Content-Type'] = 'application/octet-stream';
   // Local-media routes are authenticated API routes (unlike a presigned S3
   // URL); only send the bearer token to our own API origin.
   if (resolved.isLocal) {

@@ -21,6 +21,7 @@
  *     (online only, and each screen says so)
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import * as Audio from 'expo-audio';
 import { File } from 'expo-file-system';
 import { isEnabled, stateOf } from '@hushh/config';
@@ -292,6 +293,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
   const samples = useRef<number[]>([]);
   const sampleTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const sending = useRef(false);
+  const startingRef = useRef(false);
   const alive = useRef(true);
   const recorderRef = useRef(recorder);
   recorderRef.current = recorder;
@@ -324,6 +326,19 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
     samples.current = [];
     releaseAudioSession();
   }, [releaseAudioSession, stopSampling]);
+
+  // Android pauses MediaRecorder when the app backgrounds; expo-audio then
+  // tries to resume() it on foreground and throws IllegalStateException,
+  // crashing the dev client. Cancel the take on background instead.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' && recorderRef.current.isRecording) {
+        cancel();
+        setNotice('Recording cancelled — the app was backgrounded. Nothing was sent.');
+      }
+    });
+    return () => subscription.remove();
+  }, [cancel]);
 
   const send = useCallback((): Promise<void> => {
     if (sending.current) return Promise.resolve();
@@ -374,12 +389,15 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
 
   const start = useCallback((): Promise<void> => {
     const current = optionsRef.current;
-    if (state !== 'idle' || sending.current) return Promise.resolve();
+    if (state !== 'idle' || sending.current || startingRef.current || recorderRef.current.isRecording) {
+      return Promise.resolve();
+    }
     if (!isEnabled(current.flag)) {
       setNotice(`${current.featureName} is not available yet. Rollout state for ${current.flag}: ${stateOf(current.flag)}.`);
       return Promise.resolve();
     }
     setNotice(null);
+    startingRef.current = true;
     return (async () => {
       try {
         const permission = await Audio.requestRecordingPermissionsAsync();
@@ -417,6 +435,8 @@ export function useVoiceRecorder(options: VoiceRecorderOptions): VoiceRecorderCo
         }, SAMPLE_INTERVAL_MS);
       } catch (cause) {
         setNotice(errorMessage(cause));
+      } finally {
+        startingRef.current = false;
       }
     })();
   }, [state, stopSampling]);

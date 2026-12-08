@@ -471,7 +471,7 @@ export default function PingsRoute(): React.ReactElement {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
           Tap a friend to send an instant 2–10s Ping · {stateOf('FEATURE_PINGS')}
         </Text>

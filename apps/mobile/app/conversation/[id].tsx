@@ -31,7 +31,6 @@ import {
   EncryptedBadge,
   ErrorState,
   PlaybackControls,
-  PrivacyIndicator,
   RecordingIndicator,
   VoiceButton,
   Waveform,
@@ -213,6 +212,7 @@ export default function ConversationRoute(): React.ReactElement {
   const [micBlocked, setMicBlocked] = useState(false);
   const samples = useRef<number[]>([]);
   const sampleTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startingRef = useRef(false);
 
   const list = messages.data?.items ?? [];
 
@@ -275,7 +275,9 @@ export default function ConversationRoute(): React.ReactElement {
       setNotice(unavailableMessage('FEATURE_VOICE_DROPS', 'Voice Drops'));
       return;
     }
+    if (startingRef.current || recorder.isRecording) return;
     setNotice(null);
+    startingRef.current = true;
     try {
       const permission = await Audio.requestRecordingPermissionsAsync();
       if (!permission.granted) {
@@ -302,6 +304,8 @@ export default function ConversationRoute(): React.ReactElement {
       }, SAMPLE_INTERVAL_MS);
     } catch (cause) {
       setNotice(errorMessage(cause));
+    } finally {
+      startingRef.current = false;
     }
   };
 
@@ -318,7 +322,7 @@ export default function ConversationRoute(): React.ReactElement {
   };
 
   const sendRecording = async (): Promise<void> => {
-    if (!peer) return;
+    if (!peer || sending) return;
     stopSampling();
     const uri = recorder.uri;
     const elapsed = recorder.getStatus().durationMillis || durationMs;
@@ -443,7 +447,7 @@ export default function ConversationRoute(): React.ReactElement {
         <ErrorState message={messages.error} onRetry={messages.reload} />
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView contentContainerStyle={[styles.list, { paddingTop: insets.top + theme.spacing.lg }]}>
         {thread.length === 0 && !messages.loading ? (
           <EmptyState
             title="no drops yet"
@@ -471,7 +475,6 @@ export default function ConversationRoute(): React.ReactElement {
       </ScrollView>
 
       <View style={styles.recorder}>
-        <PrivacyIndicator visible={voiceState === 'recording' || voiceState === 'locked'} label="recording drop" />
         {micBlocked ? (
           <NoticeBanner
             tone="warn"
@@ -484,6 +487,11 @@ export default function ConversationRoute(): React.ReactElement {
           durationMs={durationMs}
           accessibilityLabel={`record a drop for ${peer.displayName}`}
           onPressIn={() => {
+            // Locked takes stop+send on tap; idle starts a new hold-to-record.
+            if (voiceState === 'locked') {
+              void sendRecording();
+              return;
+            }
             void startRecording();
           }}
           onPressOut={onRelease}

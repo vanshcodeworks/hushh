@@ -702,7 +702,7 @@ export default function WalkieRoute(): React.ReactElement {
         </PressableScale>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + theme.spacing.lg }]}>
         {/* ---- Contact selector + the big hold-to-talk control ---- */}
         <View style={styles.center}>
           <PressableScale

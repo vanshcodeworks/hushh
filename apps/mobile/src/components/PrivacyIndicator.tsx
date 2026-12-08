@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     borderWidth: 1,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },

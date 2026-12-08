@@ -154,7 +154,10 @@ function deviceFingerprintOf(device: {
   identityPublicKey: string;
   signingPublicKey: string;
 }): string {
-  return createHash('sha256').update(`${device.identityPublicKey}:${device.signingPublicKey}`).digest('hex');
+  // Must match @hushh/crypto fingerprintOf: SHA-256 over raw public-key bytes.
+  return createHash('sha256')
+    .update(Buffer.concat([Buffer.from(device.identityPublicKey, 'base64'), Buffer.from(device.signingPublicKey, 'base64')]))
+    .digest('hex');
 }
 
 async function findOrRegisterDeviceOnLogin(
