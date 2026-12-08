@@ -30,7 +30,9 @@ const config = {
   },
   android: {
     package: 'io.hushh.app',
-    versionCode: 1,
+    // Monotonic per build on Codemagic so Android accepts updates over the
+    // previously installed release; local builds default to 1.
+    versionCode: Number(process.env.ANDROID_VERSION_CODE ?? process.env.CI_BUILD_NUMBER ?? '1') || 1,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0E1015',
