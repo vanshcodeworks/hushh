@@ -758,7 +758,14 @@ export default function WaveRoute(): React.ReactElement {
                 <Waveform values={recorder.levels} height={24} />
               ) : null}
               {recorder.state === 'recording' || recorder.state === 'locked' ? (
-                <Pill label="cancel take" accessibilityLabel="cancel this take" onPress={recorder.cancel} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+                  <Pill label="cancel take" accessibilityLabel="cancel this take" onPress={recorder.cancel} />
+                  <Pill
+                    label="send wave now"
+                    accessibilityLabel="send this wave now"
+                    onPress={() => void recorder.send()}
+                  />
+                </View>
               ) : null}
             </View>
 

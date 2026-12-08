@@ -46,7 +46,7 @@ export function RecordingIndicator({
     >
       <Animated.View style={[styles.dot, dotStyle, { backgroundColor: theme.colors.error }]} />
       <View style={styles.timer}>
-        <Waveform values={levels} height={22} barWidth={3} barGap={4} animate />
+        <Waveform values={levels} height={22} barWidth={3} barGap={4} animate maxBars={24} />
       </View>
       <Animated.Text
         allowFontScaling
@@ -65,10 +65,16 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 10,
     borderWidth: 1,
     alignSelf: 'center',
+    // Fixed-width pill: the waveform inside resamples to fit (see Waveform)
+    // instead of stretching/clipping the pill as a take grows.
+    width: 264,
+    maxWidth: '100%',
+    overflow: 'hidden',
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  timer: { width: 128, alignItems: 'center', overflow: 'hidden' },
+  timer: { width: 128, alignItems: 'center', overflow: 'hidden', flexShrink: 1 },
 });

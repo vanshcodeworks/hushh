@@ -328,6 +328,7 @@ function RecordButton({
   onPressOut,
   onLongPress,
   onCancel,
+  onSend,
 }: {
   state: VoiceButtonState;
   durationMs: number;
@@ -336,6 +337,7 @@ function RecordButton({
   onPressOut: () => void;
   onLongPress: () => void;
   onCancel: () => void;
+  onSend: () => void;
 }): React.ReactElement {
   const theme = useTheme();
   const recording = state === 'recording' || state === 'locked';
@@ -377,7 +379,12 @@ function RecordButton({
           ? formatDuration(durationMs)
           : `hold to record · ${Math.round(CAPSULE_MIN_MS / 1000)}–${Math.round(CAPSULE_MAX_MS / 1000)}s`}
       </Text>
-      {recording ? <Pill label="cancel take" tone="neutral" onPress={onCancel} /> : null}
+      {recording ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+          <Pill label="cancel take" tone="neutral" onPress={onCancel} />
+          <Pill label="send capsule now" tone="primary" onPress={onSend} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1055,6 +1062,7 @@ export default function CapsulesRoute(): React.ReactElement {
                 }}
                 onLongPress={recorder.lock}
                 onCancel={recorder.cancel}
+                onSend={() => void recorder.send()}
               />
               <Levels values={recorder.levels} />
             </View>

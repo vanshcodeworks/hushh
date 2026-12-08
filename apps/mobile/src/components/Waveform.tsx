@@ -13,6 +13,8 @@ export interface WaveformProps {
   barGap?: number;
   /** Subtle reactive boost while recording/live. */
   animate?: boolean;
+  /** Hard cap on bar count (bubbles pass a small cap so they never overflow). */
+  maxBars?: number;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
 }
@@ -24,9 +26,18 @@ export function Waveform({
   barWidth = 3,
   barGap = 6,
   animate = false,
+  maxBars = 120,
   style,
   accessibilityLabel = 'audio waveform',
 }: WaveformProps): React.ReactElement {
+  // Fit the bars to the width the parent actually gives us. Without this a
+  // 120-sample take renders >1000px of bars inside an 80%-width bubble and
+  // overflows the card on device.
+  const [measuredWidth, setMeasuredWidth] = React.useState(0);
+  const fitBars =
+    measuredWidth > 0
+      ? Math.max(6, Math.min(maxBars, Math.floor((measuredWidth + barGap) / (barWidth + barGap))))
+      : maxBars;
   const theme = useTheme();
   const pulse = useSharedValue(0);
 
@@ -37,12 +48,16 @@ export function Waveform({
     pulse.value = withRepeat(withTiming(1, { duration, easing: Easing.bezier(...easing) }), -1, true);
   }, [animate, pulse, theme.motion.callPulse]);
 
-  const bars = useMemo(() => normalize(values, height), [values, height]);
+  const bars = useMemo(() => normalize(values, height, fitBars), [values, height, fitBars]);
 
   return (
     <View
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
+      onLayout={(event) => {
+        const width = event.nativeEvent.layout.width;
+        if (width > 0 && width !== measuredWidth) setMeasuredWidth(width);
+      }}
       style={[styles.row, style]}
     >
       {bars.map((bar, index) => (
@@ -96,14 +111,14 @@ function Bar({
   );
 }
 
-/** Deterministically pad/reduce values to a fixed bar count. */
-function normalize(values: readonly number[], maxHeight: number): number[] {
-  if (values.length === 0) return new Array(48).fill(0.12 * maxHeight);
+/** Deterministically pad/reduce values to at most `maxBars` bars. */
+function normalize(values: readonly number[], maxHeight: number, maxBars: number): number[] {
   const barHeight = (v: number) => Math.max(3, Math.round(Math.min(1, Math.max(0, v)) * maxHeight));
-  if (values.length <= 120) return values.map(barHeight);
-  const step = values.length / 120;
+  if (values.length === 0) return new Array(Math.min(48, maxBars)).fill(0.12 * maxHeight);
+  if (values.length <= maxBars) return values.map(barHeight);
+  const step = values.length / maxBars;
   const out: number[] = [];
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < maxBars; i++) {
     const start = Math.floor(i * step);
     out.push(values[start] ?? 0);
   }
@@ -114,5 +129,8 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    overflow: 'hidden',
+    flexShrink: 1,
+    maxWidth: '100%',
   },
 });

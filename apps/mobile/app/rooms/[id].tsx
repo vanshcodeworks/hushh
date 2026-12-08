@@ -29,7 +29,7 @@ import { fireHaptic, Icon } from '~/design';
 import { LoadingBlock, NoticeBanner, routeParam, useResource } from '../_layout';
 import { getRoom, inviteToRoom, joinRoom, leaveRoom, listRoomMembers } from '~/services/rooms';
 import { listMessages, pinMessage, sendReceipt } from '~/services/messages';
-import { RecordingIndicator, VoiceButton } from '~/components';
+import { RecorderColumn } from '~/components';
 import {
   VOICEMAIL_MAX_MS,
   VOICEMAIL_MIN_MS,
@@ -806,31 +806,28 @@ export default function RoomRoute(): React.ReactElement {
                 Microphone access is blocked in system settings; recording stays disabled until you change it there.
               </Text>
             ) : null}
-            <RecordingIndicator
-              visible={recorder.state !== 'idle'}
+            <RecorderColumn
+              state={recorder.state}
               durationMs={recorder.durationMs}
-              levels={[...recorder.levels]}
-            />
-            <View style={{ alignItems: 'center' }}>
-              <VoiceButton
-                state={recorder.state}
-                durationMs={recorder.durationMs}
-                accessibilityLabel={replyTarget ? 'hold to record a reply to this room' : 'hold to record a Drop for this room'}
-                onPressIn={() => {
-                  void recorder.start();
-                }}
-                onPressOut={() => {
-                  if (recorder.state === 'recording') void recorder.send();
-                }}
-                onLongPress={() => recorder.lock()}
-                onCancel={() => recorder.cancel()}
-              />
-            </View>
-            {sendBusy ? (
-              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-                encrypting and queueing…
-              </Text>
-            ) : null}
+              levels={recorder.levels}
+              accessibilityLabel={replyTarget ? 'hold to record a reply to this room' : 'hold to record a Drop for this room'}
+              sendLabel="send this room drop"
+              onPressIn={() => {
+                void recorder.start();
+              }}
+              onPressOut={() => {
+                if (recorder.state === 'recording') void recorder.send();
+              }}
+              onLongPress={() => recorder.lock()}
+              onCancel={() => recorder.cancel()}
+              onSend={() => void recorder.send()}
+            >
+              {sendBusy ? (
+                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+                  encrypting and queueing…
+                </Text>
+              ) : null}
+            </RecorderColumn>
           </Card>
         ) : (
           <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>

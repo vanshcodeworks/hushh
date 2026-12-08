@@ -322,6 +322,7 @@ function HoldToTalk({
   onRelease,
   onLock,
   onCancel,
+  onSend,
   state,
   durationMs,
   label,
@@ -331,6 +332,7 @@ function HoldToTalk({
   onRelease: () => void;
   onLock: () => void;
   onCancel: () => void;
+  onSend: () => void;
   state: 'idle' | 'recording' | 'locked' | 'sending';
   durationMs: number;
   label: string;
@@ -436,23 +438,42 @@ function HoldToTalk({
         </Animated.View>
       </Pressable>
       {state === 'recording' || state === 'locked' ? (
-        <PressableScale
-          label="cancel this take"
-          onPress={onCancel}
-          style={{
-            minHeight: touch.minTarget,
-            paddingHorizontal: theme.spacing.lg,
-            borderRadius: theme.radius.full,
-            borderWidth: 1,
-            borderColor: theme.colors.outlineVariant,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
-            cancel
-          </Text>
-        </PressableScale>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}>
+          <PressableScale
+            label="cancel this take"
+            onPress={onCancel}
+            style={{
+              minHeight: touch.minTarget,
+              paddingHorizontal: theme.spacing.lg,
+              borderRadius: theme.radius.full,
+              borderWidth: 1,
+              borderColor: theme.colors.outlineVariant,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+              cancel
+            </Text>
+          </PressableScale>
+          <PressableScale
+            label="send this ping now"
+            onPress={onSend}
+            haptic="medium"
+            style={{
+              minHeight: touch.minTarget,
+              paddingHorizontal: theme.spacing.lg,
+              borderRadius: theme.radius.full,
+              backgroundColor: theme.colors.primary,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onPrimary }}>
+              send
+            </Text>
+          </PressableScale>
+        </View>
       ) : null}
     </View>
   );
@@ -751,6 +772,7 @@ export default function WalkieRoute(): React.ReactElement {
             }}
             onLock={recorder.lock}
             onCancel={recorder.cancel}
+            onSend={() => void recorder.send()}
           />
 
           <Text

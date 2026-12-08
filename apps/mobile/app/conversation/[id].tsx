@@ -31,8 +31,7 @@ import {
   EncryptedBadge,
   ErrorState,
   PlaybackControls,
-  RecordingIndicator,
-  VoiceButton,
+  RecorderColumn,
   Waveform,
   formatDuration,
   type VoiceButtonState,
@@ -52,7 +51,16 @@ import { listContacts } from '~/services/contacts';
 import { getMessage, listMessages, sendReceipt } from '~/services/messages';
 import { getPreKeyBundle } from '~/services/devices';
 import { getCryptoAdapter } from '~/services/crypto-adapter';
-import { enqueue, flushOutbox, listUnsent } from '~/services/outbox';
+import {
+  deliveryLabel,
+  enqueue,
+  flushOutbox,
+  getOutboxEntry,
+  listUnsent,
+  removeUnsentOutboxEntry,
+  type OutboxRow,
+} from '~/services/outbox';
+import { rememberLastTarget } from '~/services/last-target';
 import { uuid } from '~/services/uuid';
 import { errorMessage } from '~/services/api-client';
 import type { Contact, Message } from '@hushh/contracts';
@@ -80,12 +88,18 @@ function ThreadBubble({
   message,
   outgoing,
   unread,
+  highlighted = false,
+  autoplay = false,
   preferredFingerprint,
   onMarkRead,
 }: {
   message: Message;
   outgoing: boolean;
   unread: boolean;
+  /** Deep-linked target (`?dropId=` / widget & notification Play): ring it. */
+  highlighted?: boolean;
+  /** Play once on mount — only ever set together with `highlighted`. */
+  autoplay?: boolean;
   preferredFingerprint?: string;
   onMarkRead: () => void;
 }): React.ReactElement {
@@ -93,6 +107,19 @@ function ThreadBubble({
   // An outgoing Drop is passed as `null` so the hook never stages a file that
   // this device cannot decrypt.
   const playback = useDropPlayback(outgoing ? null : message, { preferredFingerprint });
+  const autoplayFired = useRef(false);
+
+  // One-tap Play from a widget/notification/Drops deep link: start this Drop
+  // (and only this Drop) as soon as its bubble mounts. `toggle` itself guards
+  // expired/unavailable/consumed phases, so this can never fake playback.
+  useEffect(() => {
+    if (!autoplay || outgoing || autoplayFired.current) return;
+    autoplayFired.current = true;
+    playback.toggle();
+    // `toggle` identity changes with playback state; firing on mount only is
+    // the point, hence the ref guard above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoplay, outgoing]);
 
   const playable = !outgoing && !playback.expired;
   const status = playbackStatusCopy(playback);
@@ -111,31 +138,34 @@ function ThreadBubble({
         styles.bubble,
         {
           alignSelf: outgoing ? 'flex-end' : 'flex-start',
-          borderColor: unread ? theme.colors.primary : theme.colors.outlineVariant,
+          borderColor: unread || highlighted ? theme.colors.primary : theme.colors.outlineVariant,
           backgroundColor: outgoing ? theme.colors.surfaceElevated : theme.colors.surface,
         },
       ]}
     >
-      {playable ? (
-        <PlaybackControls
-          playing={playback.playing}
-          progress={playback.progress}
-          positionMs={playback.positionMs}
-          durationMs={playback.durationMs}
-          rate={playback.rate}
-          waveform={message.waveform}
-          onToggle={playback.toggle}
-          onSeek={playback.seek}
-          onCycleRate={playback.cycleRate}
-          disabled={playback.loading || playback.phase === 'expired' || playback.phase === 'consumed'}
-        />
-      ) : (
-        <Waveform
-          values={message.waveform}
-          height={30}
-          accessibilityLabel={`waveform ${outgoing ? 'sent' : 'received'}`}
-        />
-      )}
+      <View style={styles.bubbleWave}>
+        {playable ? (
+          <PlaybackControls
+            playing={playback.playing}
+            progress={playback.progress}
+            positionMs={playback.positionMs}
+            durationMs={playback.durationMs}
+            rate={playback.rate}
+            waveform={message.waveform}
+            onToggle={playback.toggle}
+            onSeek={playback.seek}
+            onCycleRate={playback.cycleRate}
+            disabled={playback.loading || playback.phase === 'expired' || playback.phase === 'consumed'}
+          />
+        ) : (
+          <Waveform
+            values={message.waveform}
+            height={30}
+            maxBars={36}
+            accessibilityLabel={`waveform ${outgoing ? 'sent' : 'received'}`}
+          />
+        )}
+      </View>
 
       <View style={styles.bubbleMeta}>
         <DurationLabel durationMs={message.durationMs} />
@@ -187,6 +217,76 @@ function ThreadBubble({
   );
 }
 
+/**
+ * A Drop still in the local outbox, shown in-thread with its TRUE queue state
+ * (`deliveryLabel`) — never as sent. Failed rows get an inline Retry that
+ * flushes the outbox.
+ */
+function UnsentBubble({
+  row,
+  onRetry,
+}: {
+  row: OutboxRow;
+  onRetry: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  let waveform: number[] = [];
+  try {
+    const parsed: unknown = JSON.parse(row.waveform);
+    if (Array.isArray(parsed)) waveform = parsed.filter((value): value is number => typeof value === 'number');
+  } catch {
+    waveform = [];
+  }
+  const failed = row.state === 'failed';
+  return (
+    <View
+      accessibilityLabel={`queued drop, ${deliveryLabel(row)}`}
+      style={[
+        styles.bubble,
+        styles.unsentBubble,
+        {
+          alignSelf: 'flex-end',
+          borderColor: failed ? theme.colors.error : theme.colors.outlineVariant,
+          backgroundColor: theme.colors.surfaceElevated,
+        },
+      ]}
+    >
+      <View style={styles.bubbleWave}>
+        <Waveform values={waveform} height={30} maxBars={36} accessibilityLabel="waveform, waiting to send" />
+      </View>
+      <View style={styles.bubbleMeta}>
+        <DurationLabel durationMs={row.duration_ms} />
+        <Text
+          allowFontScaling
+          numberOfLines={2}
+          style={{
+            ...theme.typography['mono-sm'],
+            color: failed ? theme.colors.error : theme.colors.onSurfaceVariant,
+            flexShrink: 1,
+          }}
+        >
+          {deliveryLabel(row)}
+        </Text>
+        {failed ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="retry sending this drop"
+            onPress={onRetry}
+            style={styles.retry}
+          >
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.primary }}>
+              Retry
+            </Text>
+          </Pressable>
+        ) : null}
+        <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+          {new Date(row.created_at).toLocaleTimeString()}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 export default function ConversationRoute(): React.ReactElement {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -194,6 +294,10 @@ export default function ConversationRoute(): React.ReactElement {
   const params = useLocalSearchParams();
   const target = routeParam(params.id);
   const primed = params.record === '1' || params.fromWidget === '1';
+  // Explicit deep-link target (`?dropId=` from widget Play / notification tap /
+  // Drops open). Without it, a `:id` that IS a message id (the legacy
+  // hushh://drop/:id and hushh://widget/play/:id shape) counts as the target.
+  const dropIdParam = routeParam(params.dropId);
 
   const me = useResource(['me'], getMe);
   const contacts = useResource(['contacts'], listContacts);
@@ -213,6 +317,11 @@ export default function ConversationRoute(): React.ReactElement {
   const samples = useRef<number[]>([]);
   const sampleTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const startingRef = useRef(false);
+  // Send-undo: row id of the just-queued (not yet sent) Drop, for 3 seconds.
+  const [undoRowId, setUndoRowId] = useState<string | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRef = useRef<{ scrollTo: (options: { y: number; animated?: boolean }) => void } | null>(null);
+  const bubbleOffsets = useRef(new Map<string, number>());
 
   const list = messages.data?.items ?? [];
 
@@ -227,6 +336,28 @@ export default function ConversationRoute(): React.ReactElement {
       })
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }, [list, peer, me.data]);
+
+  const highlightedId = useMemo(() => {
+    if (dropIdParam && thread.some((message) => message.id === dropIdParam)) return dropIdParam;
+    if (thread.some((message) => message.id === target)) return target;
+    return dropIdParam ?? null;
+  }, [dropIdParam, target, thread]);
+
+  // Locally queued Drops for this peer, oldest first, true state from the row.
+  const peerUnsent = useMemo(() => {
+    if (!peer) return [] as OutboxRow[];
+    return (unsent.data ?? [])
+      .filter((row) => row.recipient_id === peer.userId && row.room_id == null)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }, [unsent.data, peer]);
+
+  // Deep-linked Play: bring the target bubble into view once it has laid out.
+  useEffect(() => {
+    if (!highlightedId) return;
+    const y = bubbleOffsets.current.get(highlightedId);
+    if (y === undefined) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - theme.spacing.lg), animated: false });
+  }, [highlightedId, thread.length, theme.spacing.lg]);
 
   // Resolve the peer: contact id first, drop id second.
   useEffect(() => {
@@ -260,6 +391,7 @@ export default function ConversationRoute(): React.ReactElement {
   useEffect(
     () => () => {
       if (sampleTimer.current) clearInterval(sampleTimer.current);
+      if (undoTimer.current) clearTimeout(undoTimer.current);
     },
     [],
   );
@@ -345,7 +477,7 @@ export default function ConversationRoute(): React.ReactElement {
       const bundle = await getPreKeyBundle(peer.userId);
       const adapter = getCryptoAdapter();
       const envelope = await adapter.encryptVoice(bytes, bundle.devices);
-      await enqueue({
+      const row = await enqueue({
         kind: 'drop',
         recipientId: peer.userId,
         objectId: uuid(),
@@ -355,6 +487,16 @@ export default function ConversationRoute(): React.ReactElement {
       });
       await Audio.setAudioModeAsync({ allowsRecording: false });
       await flushOutbox();
+      // Remember the target for the home mic, and offer undo only while the
+      // row is genuinely unsent — a sent row has left this device's control.
+      void rememberLastTarget(peer.userId);
+      const after = await getOutboxEntry(row.id).catch(() => undefined);
+      if (after && after.state !== 'sent') {
+        setUndoRowId(after.id);
+        if (undoTimer.current) clearTimeout(undoTimer.current);
+        undoTimer.current = setTimeout(() => setUndoRowId(null), 3000);
+      }
+      setVoiceState('idle');
       messages.reload();
       unsent.reload();
     } catch (cause) {
@@ -371,6 +513,33 @@ export default function ConversationRoute(): React.ReactElement {
   const onRelease = (): void => {
     if (voiceState !== 'recording') return;
     void sendRecording();
+  };
+
+  const retryOutbox = (): void => {
+    void flushOutbox()
+      .then(() => {
+        unsent.reload();
+        messages.reload();
+      })
+      .catch((cause: unknown) => setNotice(errorMessage(cause)));
+  };
+
+  const undoSend = (): void => {
+    const id = undoRowId;
+    if (!id) return;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndoRowId(null);
+    void removeUnsentOutboxEntry(id)
+      .then((removed) => {
+        unsent.reload();
+        messages.reload();
+        setNotice(
+          removed
+            ? 'Undone — that Drop was still queued on this device and nothing was sent.'
+            : 'That Drop had already been sent, so it could not be undone.',
+        );
+      })
+      .catch((cause: unknown) => setNotice(errorMessage(cause)));
   };
 
   const openContact = (): void => {
@@ -447,8 +616,13 @@ export default function ConversationRoute(): React.ReactElement {
         <ErrorState message={messages.error} onRetry={messages.reload} />
       ) : null}
 
-      <ScrollView contentContainerStyle={[styles.list, { paddingTop: insets.top + theme.spacing.lg }]}>
-        {thread.length === 0 && !messages.loading ? (
+      <ScrollView
+        ref={(instance) => {
+          scrollRef.current = instance as unknown as typeof scrollRef.current;
+        }}
+        contentContainerStyle={[styles.list, { paddingTop: insets.top + theme.spacing.lg }]}
+      >
+        {thread.length === 0 && peerUnsent.length === 0 && !messages.loading ? (
           <EmptyState
             title="no drops yet"
             message={`Hold the record button below to send ${peer.displayName} their first Drop.`}
@@ -457,53 +631,98 @@ export default function ConversationRoute(): React.ReactElement {
         {thread.map((message) => {
           const outgoing = message.senderId === me.data?.id;
           const unread = !outgoing && !message.readAt;
+          const highlighted = message.id === highlightedId;
           return (
-            <ThreadBubble
+            <View
               key={message.id}
-              message={message}
-              outgoing={outgoing}
-              unread={unread}
-              preferredFingerprint={peer?.verified ? (peer.fingerprint ?? undefined) : undefined}
-              onMarkRead={() => {
-                void sendReceipt(message.id, { type: 'read', at: new Date().toISOString() })
-                  .then(messages.reload)
-                  .catch((cause: unknown) => setNotice(errorMessage(cause)));
+              onLayout={(event) => {
+                bubbleOffsets.current.set(message.id, event.nativeEvent.layout.y);
               }}
-            />
+            >
+              <ThreadBubble
+                message={message}
+                outgoing={outgoing}
+                unread={unread}
+                highlighted={highlighted}
+                autoplay={highlighted}
+                preferredFingerprint={peer?.verified ? (peer.fingerprint ?? undefined) : undefined}
+                onMarkRead={() => {
+                  void sendReceipt(message.id, { type: 'read', at: new Date().toISOString() })
+                    .then(messages.reload)
+                    .catch((cause: unknown) => setNotice(errorMessage(cause)));
+                }}
+              />
+            </View>
           );
         })}
+        {peerUnsent.map((row) => (
+          <UnsentBubble key={row.id} row={row} onRetry={retryOutbox} />
+        ))}
       </ScrollView>
 
-      <View style={styles.recorder}>
-        {micBlocked ? (
+      {micBlocked ? (
+        <View style={[styles.recorderBanner, { paddingHorizontal: theme.spacing.lg }]}>
           <NoticeBanner
             tone="warn"
             text="Microphone access is blocked in system settings. Open HUSHH settings to change it; recording stays disabled until you do."
           />
+        </View>
+      ) : null}
+      <RecorderColumn
+        state={voiceState}
+        durationMs={durationMs}
+        levels={levels}
+        bottomInset={insets.bottom}
+        accessibilityLabel={`record a drop for ${peer.displayName}`}
+        sendLabel={`send this drop to ${peer.displayName}`}
+        onPressIn={() => {
+          // Locked takes stop+send on tap; idle starts a new hold-to-record.
+          if (voiceState === 'locked') {
+            void sendRecording();
+            return;
+          }
+          void startRecording();
+        }}
+        onPressOut={onRelease}
+        onLongPress={lockRecording}
+        onCancel={cancelRecording}
+        onSend={() => void sendRecording()}
+      >
+        {undoRowId ? (
+          <View
+            accessibilityRole="alert"
+            style={[
+              styles.undoToast,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outlineVariant,
+                borderRadius: theme.radius.full,
+                paddingHorizontal: theme.spacing.md,
+                minHeight: theme.touch.minTarget,
+              },
+            ]}
+          >
+            <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, flexShrink: 1 }}>
+              Drop queued on this device
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="undo send"
+              onPress={undoSend}
+              style={styles.undoButton}
+            >
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+                Undo
+              </Text>
+            </Pressable>
+          </View>
         ) : null}
-        <RecordingIndicator visible={voiceState !== 'idle'} durationMs={durationMs} levels={levels} />
-        <VoiceButton
-          state={voiceState}
-          durationMs={durationMs}
-          accessibilityLabel={`record a drop for ${peer.displayName}`}
-          onPressIn={() => {
-            // Locked takes stop+send on tap; idle starts a new hold-to-record.
-            if (voiceState === 'locked') {
-              void sendRecording();
-              return;
-            }
-            void startRecording();
-          }}
-          onPressOut={onRelease}
-          onLongPress={lockRecording}
-          onCancel={cancelRecording}
-        />
         {sending ? (
           <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
             encrypting and queueing…
           </Text>
         ) : null}
-      </View>
+      </RecorderColumn>
     </View>
   );
 }
@@ -516,8 +735,12 @@ const styles = StyleSheet.create({
   headerMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   headerText: { flex: 1, gap: 2 },
   list: { padding: 20, gap: 12, flexGrow: 1 },
-  bubble: { maxWidth: '80%', borderWidth: 1, borderRadius: 20, padding: 12, gap: 8 },
+  bubble: { maxWidth: '80%', borderWidth: 1, borderRadius: 20, padding: 12, gap: 8, overflow: 'hidden', flexShrink: 1 },
+  bubbleWave: { width: '100%', maxWidth: '100%', overflow: 'hidden', flexShrink: 1 },
+  unsentBubble: { opacity: 0.9 },
   bubbleMeta: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   retry: { minHeight: 24, justifyContent: 'center', paddingHorizontal: 4 },
-  recorder: { alignItems: 'center', gap: 12, paddingBottom: 24, paddingTop: 8 },
+  recorderBanner: { paddingTop: 8 },
+  undoToast: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1 },
+  undoButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
 });
