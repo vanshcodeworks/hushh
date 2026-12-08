@@ -942,6 +942,8 @@ export default function CallRoute(): React.ReactElement {
               label="Mute"
               mark={muted ? 'mic-off' : 'mic'}
               active={muted}
+              disabled={!liveDeps}
+              hint={liveDeps ? undefined : 'live audio is not wired in this build'}
               onPress={() => {
                 void sessionRef.current?.setMuted(!muted);
               }}
@@ -950,11 +952,28 @@ export default function CallRoute(): React.ReactElement {
               label="Speaker"
               mark="volume"
               active={speakerOn}
+              disabled={!liveDeps}
+              hint={liveDeps ? undefined : 'live audio is not wired in this build'}
               onPress={() => {
                 void sessionRef.current?.toggleSpeaker();
               }}
             />
-            <ControlPill label="Buds" mark="bluetooth" active={budsActive} onPress={() => undefined} />
+            <ControlPill
+              label="Buds"
+              mark="bluetooth"
+              active={budsActive}
+              disabled={!liveDeps}
+              hint={
+                liveDeps
+                  ? budsActive
+                    ? 'audio is routed to your bluetooth buds'
+                    : 'route audio to bluetooth'
+                  : 'live audio is not wired in this build'
+              }
+              onPress={() => {
+                void sessionRef.current?.selectAudioRoute('bluetooth');
+              }}
+            />
             <ControlPill
               label="End"
               mark="phone-off"
