@@ -90,8 +90,7 @@ export function WaveformScrubber({
         accessibilityValue={{ min: 0, max: 100, now: percent }}
         accessibilityHint="drag to seek through the voice drop"
         onLayout={(event) => {
-          width.current = event.nativeEvent.layout.width;
-          setMeasured(event.nativeEvent.layout.width);
+          setMeasured(event.nativeEvent.layout.width || 1);
         }}
         style={[styles.scrubber, { height }]}
         {...responder.panHandlers}
@@ -124,8 +123,6 @@ function Time({ children }: { children: string }): React.ReactElement {
     </Text>
   );
 }
-
-import { Text } from 'react-native';
 
 const styles = StyleSheet.create({
   container: {
