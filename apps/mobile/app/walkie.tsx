@@ -7,24 +7,34 @@
  * hold-to-talk Ping, recorded, encrypted on this device and queued in the
  * offline-safe outbox. Pings are only ever labelled with their true queue
  * state, so a queued ping is never shown as delivered.
+ *
+ * The visual treatment is the Stitch "Tactile Bento" walkie screen: a
+ * 208px hold-to-talk circle with a 4px primary ring, a contact selector pill,
+ * and a bento footer card of recent pings. Nothing on it pretends to be a live
+ * channel.
  */
-import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { stateOf } from '@hushh/config';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  ContactAvatar,
-  EmptyState,
-  ErrorState,
-  PrivacyIndicator,
-  RecordingIndicator,
-  VoiceButton,
-} from '~/components';
+  Animated,
+  Easing,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { stateOf } from '@hushh/config';
+import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '~/theme';
+import { fireHaptic, Icon, useReducedMotion } from '~/design';
 import { LoadingBlock, NoticeBanner, routeParam, unavailableMessage, useResource } from './_layout';
 import { startCall } from '~/services/calls';
 import { listContacts } from '~/services/contacts';
-import { deliveryLabel, listUnsent } from '~/services/outbox';
+import { deliveryLabel, flushOutbox, listUnsent } from '~/services/outbox';
 import { errorMessage } from '~/services/api-client';
 import {
   PING_DEFAULT_EXPIRY_MS,
@@ -36,13 +46,530 @@ import {
 } from '~/features/voice-send';
 import type { Contact } from '@hushh/contracts';
 
-interface Notice {
-  text: string;
-  tone: 'info' | 'warn';
+/* ------------------------------------------------------------------ *
+ * Local chrome (design tokens only)
+ * ------------------------------------------------------------------ */
+
+/** `m:ss`, tabular. */
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.round(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
+
+type MarkName =
+  | 'arrow-back'
+  | 'check'
+  | 'expand-more'
+  | 'lock'
+  | 'person-add'
+  | 'phone'
+  | 'radio'
+  | 'wave';
+
+function Mark({ name, size = 24, color }: { name: MarkName; size?: number; color: string }): React.ReactElement {
+  switch (name) {
+    case 'arrow-back':
+      return <Icon name="chevron-left" color={color} size={size} strokeWidth={1.9} />;
+    case 'check':
+      return <Icon name="check" color={color} size={size} strokeWidth={2.1} />;
+    case 'lock':
+      return <Icon name="lock" color={color} size={size} strokeWidth={1.9} />;
+    case 'phone':
+      return <Icon name="phone" color={color} size={size} strokeWidth={1.9} />;
+    case 'radio':
+      return <Icon name="radio" color={color} size={size} strokeWidth={1.9} />;
+    case 'wave':
+      return <Icon name="wave" color={color} size={size} strokeWidth={2} />;
+    case 'expand-more':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+          <Path d="m6 9.5 6 6 6-6" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </Svg>
+      );
+    case 'person-add':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+          <Path d="M9.5 7.5a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2z" stroke={color} strokeWidth={1.7} fill="none" />
+          <Path
+            d="M3.5 20.5v-1.3A5.4 5.4 0 0 1 15.4 19.2v1.3"
+            stroke={color}
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            fill="none"
+          />
+          <Path d="M18 14v6M15 17h6" stroke={color} strokeWidth={1.7} strokeLinecap="round" fill="none" />
+        </Svg>
+      );
+    default:
+      return <View style={{ width: size, height: size }} />;
+  }
+}
+
+/** 100ms tap-feedback scale with the design-system curve. */
+function PressableScale({
+  children,
+  onPress,
+  disabled = false,
+  label,
+  hint,
+  selected,
+  haptic = 'light',
+  style,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  disabled?: boolean;
+  label?: string;
+  hint?: string;
+  selected?: boolean;
+  haptic?: 'light' | 'medium' | 'none';
+  style?: StyleProp<ViewStyle>;
+}): React.ReactElement {
+  const theme = useTheme();
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const animate = (to: number): void => {
+    Animated.timing(scale, {
+      toValue: to,
+      duration: theme.motion.tapFeedback.duration,
+      easing: Easing.bezier(
+        theme.motion.tapFeedback.easing[0],
+        theme.motion.tapFeedback.easing[1],
+        theme.motion.tapFeedback.easing[2],
+        theme.motion.tapFeedback.easing[3],
+      ),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled, selected }}
+      disabled={disabled}
+      onPressIn={() => {
+        if (disabled) return;
+        animate(theme.tapScale);
+        if (haptic !== 'none') fireHaptic(haptic);
+      }}
+      onPressOut={() => animate(1)}
+      onPress={() => {
+        if (!disabled) onPress();
+      }}
+    >
+      <Animated.View style={[{ transform: [{ scale }] }, style]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
+
+function Card({
+  children,
+  style,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: theme.colors.surface,
+          borderWidth: 1,
+          borderColor: theme.colors.outlineVariant,
+          borderRadius: theme.radius['2xl'],
+          padding: theme.spacing.lg,
+          gap: theme.spacing.md,
+        },
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+function NoticeCard({
+  tone,
+  title,
+  message,
+  actionLabel,
+  onAction,
+}: {
+  tone: 'offline' | 'error' | 'empty';
+  title: string;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}): React.ReactElement {
+  const theme = useTheme();
+  const color = tone === 'error' ? theme.colors.error : theme.colors.onSurfaceVariant;
+  return (
+    <View
+      accessibilityRole={tone === 'error' ? 'alert' : 'text'}
+      style={{
+        backgroundColor: theme.colors.surface,
+        borderWidth: 1,
+        borderColor: tone === 'error' ? theme.colors.error : theme.colors.outlineVariant,
+        borderRadius: theme.radius.xl,
+        padding: theme.spacing.xl,
+        gap: theme.spacing.sm,
+        alignItems: 'center',
+      }}
+    >
+      <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['title-md'], color, textAlign: 'center' }}>
+        {title}
+      </Text>
+      <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant, textAlign: 'center' }}>
+        {message}
+      </Text>
+      {actionLabel && onAction ? (
+        <PressableScale
+          label={actionLabel}
+          onPress={onAction}
+          style={{
+            marginTop: theme.spacing.sm,
+            minHeight: theme.touch.minTarget,
+            paddingHorizontal: theme.spacing.xl,
+            borderRadius: theme.radius.full,
+            backgroundColor: theme.colors.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onPrimary }}>
+            {actionLabel}
+          </Text>
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
+
+function Avatar({
+  displayName,
+  avatarUrl,
+  size = 36,
+}: {
+  displayName: string;
+  avatarUrl?: string | null;
+  size?: number;
+}): React.ReactElement {
+  const theme = useTheme();
+  const initial = useMemo(() => (displayName.trim()[0] ?? '?').toUpperCase(), [displayName]);
+  return (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={displayName}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: theme.radius.full,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: theme.colors.surfaceElevated,
+      }}
+    >
+      <Text
+        allowFontScaling
+        style={{
+          ...theme.typography['label-sm'],
+          color: theme.colors.onSurfaceElevated,
+          fontSize: Math.round(size / 2.6),
+        }}
+      >
+        {initial}
+      </Text>
+    </View>
+  );
+}
+
+/** Five bars, the Stitch recent-ping waveform. Static: queued audio is silent. */
+function PingWave({ values, color }: { values?: readonly number[]; color: string }): React.ReactElement {
+  const theme = useTheme();
+  const bars = useMemo(() => {
+    const heights = [8, 16, 20, 12, 8];
+    return heights.map((height, index) => ({
+      height,
+      level: values && values.length > 0 ? Math.max(0.18, Math.min(1, values[index % values.length] ?? 0.2)) : 1,
+    }));
+  }, [values]);
+  return (
+    <View accessibilityRole="image" accessibilityLabel="ping waveform" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 20 }}>
+      {bars.map((bar, index) => (
+        <View
+          key={`bar-${index}`}
+          style={{
+            width: 4,
+            height: bar.height * bar.level,
+            borderRadius: theme.radius.full,
+            backgroundColor: color,
+          }}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** The push-to-talk circle: 208px, 4px primary ring, honest state copy. */
+function HoldToTalk({
+  onHold,
+  onRelease,
+  onLock,
+  onCancel,
+  state,
+  durationMs,
+  label,
+  disabled,
+}: {
+  onHold: () => void;
+  onRelease: () => void;
+  onLock: () => void;
+  onCancel: () => void;
+  state: 'idle' | 'recording' | 'locked' | 'sending';
+  durationMs: number;
+  label: string;
+  disabled: boolean;
+}): React.ReactElement {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const live = state === 'recording' || state === 'locked';
+  const [breath] = useState(() => new Animated.Value(0));
+
+  React.useEffect(() => {
+    if (!live || reduced) {
+      breath.setValue(0);
+      return;
+    }
+    const animation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breath, {
+          toValue: 1,
+          duration: theme.motion.callPulse.duration,
+          easing: Easing.bezier(
+            theme.motion.callPulse.easing[0],
+            theme.motion.callPulse.easing[1],
+            theme.motion.callPulse.easing[2],
+            theme.motion.callPulse.easing[3],
+          ),
+          useNativeDriver: true,
+        }),
+        Animated.timing(breath, { toValue: 0, duration: 1, useNativeDriver: true }),
+      ]),
+    );
+    animation.start();
+    return () => {
+      animation.stop();
+      breath.setValue(0);
+    };
+  }, [live, reduced, breath, theme.motion.callPulse]);
+
+  const heading = live
+    ? state === 'locked'
+      ? 'hands-free'
+      : 'speaking…'
+    : state === 'sending'
+      ? 'sending…'
+      : 'hold to talk';
+  const sub = live
+    ? formatDuration(durationMs)
+    : state === 'sending'
+      ? 'encrypting on this device'
+      : 'release to send';
+
+  const background = live ? theme.colors.primary : theme.colors.surface;
+  const foreground = live ? theme.colors.onPrimary : theme.colors.primary;
+  const textColor = live ? theme.colors.onPrimary : theme.colors.onSurface;
+  const subColor = live ? theme.colors.onPrimary : theme.colors.onSurfaceVariant;
+
+  return (
+    <View style={{ alignItems: 'center', gap: theme.spacing.lg }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint="hold and talk, release to send, long press to lock hands-free"
+        accessibilityState={{ busy: live, disabled }}
+        disabled={disabled}
+        onPressIn={() => {
+          if (!disabled) {
+            fireHaptic('medium');
+            onHold();
+          }
+        }}
+        onPressOut={() => {
+          if (state === 'recording') onRelease();
+        }}
+        onLongPress={() => {
+          if (!disabled) onLock();
+        }}
+      >
+        <Animated.View
+          style={{
+            width: 208,
+            height: 208,
+            borderRadius: theme.radius.full,
+            borderWidth: 4,
+            borderColor: theme.colors.primary,
+            backgroundColor: background,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: theme.spacing.sm,
+            opacity: live ? breath.interpolate({ inputRange: [0, 1], outputRange: [1, 0.9] }) : 1,
+            transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.02] }) }],
+          }}
+        >
+          <Mark name="radio" size={48} color={foreground} />
+          <Text allowFontScaling style={{ ...theme.typography['headline-md'], color: textColor }}>
+            {heading}
+          </Text>
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['mono-sm'], color: subColor, fontVariant: ['tabular-nums'] }}
+          >
+            {sub}
+          </Text>
+        </Animated.View>
+      </Pressable>
+      {state === 'recording' || state === 'locked' ? (
+        <PressableScale
+          label="cancel this take"
+          onPress={onCancel}
+          style={{
+            minHeight: 36,
+            paddingHorizontal: theme.spacing.lg,
+            borderRadius: theme.radius.full,
+            borderWidth: 1,
+            borderColor: theme.colors.outlineVariant,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+            cancel
+          </Text>
+        </PressableScale>
+      ) : null}
+    </View>
+  );
+}
+
+/** Recipient picker: a sheet, so the screen never needs a dead control. */
+function ContactSheet({
+  visible,
+  contacts,
+  selectedId,
+  busy,
+  onPick,
+  onCall,
+  onClose,
+}: {
+  visible: boolean;
+  contacts: readonly Contact[];
+  selectedId: string;
+  busy: boolean;
+  onPick: (contact: Contact) => void;
+  onCall: (contact: Contact) => void;
+  onClose: () => void;
+}): React.ReactElement | null {
+  const theme = useTheme();
+  if (!visible) return null;
+  return (
+    <View style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', zIndex: 10 }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="close the contact list"
+        onPress={onClose}
+        style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.onBackground, opacity: 0.4 }]}
+      />
+      <View
+        accessibilityViewIsModal
+        style={{
+          backgroundColor: theme.colors.background,
+          borderTopWidth: 1,
+          borderColor: theme.colors.outlineVariant,
+          borderTopLeftRadius: theme.radius['2xl'],
+          borderTopRightRadius: theme.radius['2xl'],
+          padding: theme.spacing.xl,
+          gap: theme.spacing.md,
+          maxHeight: '72%',
+        }}
+      >
+        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
+          talk to
+        </Text>
+        <ScrollView contentContainerStyle={{ gap: theme.spacing.sm }}>
+          {contacts.map((contact) => (
+            <View
+              key={contact.id}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.spacing.md,
+                borderWidth: 1,
+                borderColor: selectedId === contact.userId ? theme.colors.primary : theme.colors.outlineVariant,
+                backgroundColor: theme.colors.surface,
+                borderRadius: theme.radius.lg,
+                padding: theme.spacing.md,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`aim the mic at ${contact.displayName}`}
+                accessibilityState={{ selected: selectedId === contact.userId }}
+                disabled={busy}
+                onPress={() => onPick(contact)}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md }}
+              >
+                <Avatar displayName={contact.displayName} size={36}  />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
+                    {contact.displayName}
+                  </Text>
+                  <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
+                    @{contact.username}
+                    {contact.verified ? ' · verified' : ''}
+                    {contact.fingerprintChanged ? ' · identity changed' : ''}
+                  </Text>
+                </View>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`call ${contact.displayName} instead of walkie`}
+                disabled={busy}
+                onPress={() => onCall(contact)}
+                style={{
+                  minHeight: 36,
+                  paddingHorizontal: theme.spacing.md,
+                  borderRadius: theme.radius.full,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
+                  call
+                </Text>
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * Screen
+ * ------------------------------------------------------------------ */
 
 export default function WalkieRoute(): React.ReactElement {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const contacts = useResource(['contacts'], listContacts);
   const unsent = useResource(['outbox', 'unsent'], listUnsent);
@@ -55,7 +582,8 @@ export default function WalkieRoute(): React.ReactElement {
   const [expireHour, setExpireHour] = useState(false);
   const [calling, setCalling] = useState(false);
   const [sending, setSending] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const list = useMemo(() => (contacts.data ?? []).filter((contact) => !contact.isBlocked), [contacts.data]);
   const recipient = useMemo(
@@ -109,6 +637,7 @@ export default function WalkieRoute(): React.ReactElement {
   const noticeText = recorder.notice ?? notice?.text ?? '';
   const noticeTone = recorder.notice ? 'warn' : (notice?.tone ?? 'info');
   const busy = sending || calling;
+  const live = recorder.state === 'recording' || recorder.state === 'locked';
 
   const startCallWith = async (contact: Contact): Promise<void> => {
     setCalling(true);
@@ -123,189 +652,246 @@ export default function WalkieRoute(): React.ReactElement {
     }
   };
 
+  const retryQueue = async (): Promise<void> => {
+    try {
+      const result = await flushOutbox();
+      unsent.reload();
+      setNotice({
+        text:
+          result.sent > 0
+            ? `Sent ${result.sent} queued ping${result.sent === 1 ? '' : 's'} from this device.`
+            : result.attempted > 0
+              ? `Tried ${result.attempted} queued ping${result.attempted === 1 ? '' : 's'}; ${result.failed} still failing.`
+              : 'Nothing to retry right now.',
+        tone: 'info',
+      });
+    } catch (cause) {
+      setNotice({ text: errorMessage(cause), tone: 'warn' });
+    }
+  };
+
+  const latest = pendingPings[0];
+  const latestLabel = latest
+    ? `${recipient?.displayName ?? 'queued'} · ${formatDuration(latest.duration_ms)}`
+    : recipient
+      ? `${recipient.displayName} · mic aimed`
+      : 'nothing queued';
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text
-          allowFontScaling
-          accessibilityRole="header"
-          style={{ ...theme.typography.title, color: theme.colors.textPrimary, paddingTop: 8 }}
+      <View style={[styles.header, { paddingTop: insets.top + theme.spacing.section }]}>
+        <PressableScale label="back" onPress={() => router.back()} haptic="light" style={styles.iconButton}>
+          <Mark name="arrow-back" size={20} color={theme.colors.onSurface} />
+        </PressableScale>
+        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
+          Walkie
+        </Text>
+        <PressableScale
+          label="open your circle"
+          onPress={() => router.push('/(main)/circle')}
+          haptic="light"
+          style={[styles.iconButton, { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.outlineVariant }]}
         >
-          walkie
-        </Text>
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-          rollout state: {walkieState}
-        </Text>
+          <Mark name="person-add" size={20} color={theme.colors.onSurface} />
+        </PressableScale>
+      </View>
 
-        <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-          <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        {/* ---- Contact selector + the big hold-to-talk control ---- */}
+        <View style={styles.center}>
+          <PressableScale
+            label={recipient ? `talking to ${recipient.displayName}. change who you are talking to` : 'choose who you are talking to'}
+            hint="opens your circle"
+            disabled={busy}
+            onPress={() => setPicking(true)}
+            style={styles.selector}
+          >
+            <Avatar displayName={recipient?.displayName ?? 'pick a contact'} size={36} />
+            <View style={{ gap: 2 }}>
+              <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['title-md'], color: theme.colors.onSurface }}>
+                {recipient?.displayName ?? 'choose a contact'}
+              </Text>
+              <Text
+                allowFontScaling
+                style={{
+                  ...theme.typography['mono-sm'],
+                  color: available ? theme.colors.success : theme.colors.onSurfaceVariant,
+                  fontVariant: ['tabular-nums'],
+                }}
+              >
+                {available ? 'Connected · Live channel' : 'No live channel · Pings only'}
+              </Text>
+            </View>
+            <Mark name="expand-more" size={20} color={theme.colors.onSurfaceVariant} />
+          </PressableScale>
+
+          <HoldToTalk
+            state={recorder.state}
+            durationMs={recorder.durationMs}
+            label={recipient ? `hold to send a ping to ${recipient.displayName}` : 'choose a contact first'}
+            disabled={busy || !recipient}
+            onHold={() => {
+              if (!recipient) {
+                setNotice({
+                  text: 'Pick a contact first — a take recorded with nobody to encrypt it for cannot be saved.',
+                  tone: 'warn',
+                });
+                return;
+              }
+              void recorder.start();
+            }}
+            onRelease={() => {
+              void recorder.send();
+            }}
+            onLock={recorder.lock}
+            onCancel={recorder.cancel}
+          />
+
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center', maxWidth: 320 }}
+          >
+            Hold the circle and talk; release to send. {Math.round(PING_MIN_MS / 1000)}–{Math.round(PING_MAX_MS / 1000)} seconds.
+            Long-press to lock the recording hands-free, then tap send.
+          </Text>
+
+          <PressableScale
+            label={expireHour ? 'ping expires after one hour. tap to keep it' : 'expire this ping after one hour'}
+            hint="optional self-destruct for the ping you record next"
+            selected={expireHour}
+            disabled={busy}
+            onPress={() => setExpireHour((value) => !value)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: theme.spacing.sm,
+              minHeight: 36,
+              paddingHorizontal: theme.spacing.lg,
+              borderRadius: theme.radius.full,
+              borderWidth: 1,
+              borderColor: expireHour ? theme.colors.primary : theme.colors.outlineVariant,
+              backgroundColor: theme.colors.surface,
+            }}
+          >
+            {expireHour ? <Mark name="check" size={16} color={theme.colors.primary} /> : <Mark name="lock" size={16} color={theme.colors.onSurfaceVariant} />}
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: expireHour ? theme.colors.primary : theme.colors.onSurfaceVariant }}>
+              {expireHour ? 'expires in 1 hour' : 'expire after 1 hour'}
+            </Text>
+          </PressableScale>
+
+          {!recipient ? (
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant, textAlign: 'center', maxWidth: 320 }}>
+              Tap the contact pill above to aim the mic. Nothing is recorded until you hold the circle.
+            </Text>
+          ) : null}
+
+          <NoticeBanner text={noticeText} tone={noticeTone} />
+          {recorder.micBlocked ? (
+            <NoticeBanner
+              tone="warn"
+              text="Microphone access is blocked in system settings. Open HUSSH settings to change it; recording stays disabled until you do."
+            />
+          ) : null}
+        </View>
+
+        {/* ---- Rollout honesty ---- */}
+        <Card>
+          <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
             {available ? 'walkie is live' : 'the live session is not implemented yet'}
           </Text>
-          <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
             {available
               ? 'Hold the record button in a conversation for the same hands-free flow; Walkie adds a persistent low-latency session on top of it.'
               : `${unavailableMessage('FEATURE_WALKIE', 'Walkie')} No microphone session is started here. What does work is a real hold-to-talk Ping: 2–10 seconds, encrypted on this device, queued and sent on reconnect when you are offline.`}
           </Text>
-        </View>
+        </Card>
 
-        <NoticeBanner text={noticeText} tone={noticeTone} />
-
-        {/* ---- Hold-to-talk ping ---- */}
-        <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-          <Text allowFontScaling style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}>
-            hold to talk
-          </Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="choose who you are talking to"
-            disabled={busy}
-            onPress={() => router.push('/(main)/circle')}
-            style={[styles.row, { borderColor: theme.colors.border }]}
-          >
-            {recipient ? (
-              <ContactAvatar displayName={recipient.displayName} size={36} verified={recipient.verified} />
-            ) : (
-              <View style={[styles.dot, { borderColor: theme.colors.border }]} />
-            )}
-            <View style={styles.rowText}>
-              <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-                {recipient?.displayName ?? 'choose a contact below'}
-              </Text>
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                {recipient
-                  ? `@${recipient.username} · encrypted for their devices`
-                  : 'tap a contact in the list below to aim the mic'}
-              </Text>
-            </View>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel="expire this ping after one hour"
-            accessibilityState={{ checked: expireHour }}
-            disabled={busy}
-            onPress={() => setExpireHour((value) => !value)}
-            style={styles.toggleRow}
-          >
-            <View
-              style={[
-                styles.checkbox,
-                {
-                  borderColor: expireHour ? theme.colors.accent : theme.colors.border,
-                  backgroundColor: expireHour ? theme.colors.accent : 'transparent',
-                },
-              ]}
-            />
-            <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textPrimary, flex: 1 }}>
-              expire after 1 hour
+        {/* ---- Recent pings (honest queue state, never "delivered") ---- */}
+        <Card>
+          <View style={styles.cardHeaderRow}>
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
+              Recent Pings
             </Text>
-          </Pressable>
-
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            Hold the mic and talk; release to send. {Math.round(PING_MIN_MS / 1000)}–{Math.round(PING_MAX_MS / 1000)}{' '}
-            seconds. Long-press to lock the recording hands-free, then tap send.
-          </Text>
-
-          <PrivacyIndicator visible={recorder.state !== 'idle'} label="recording ping" />
-          {recorder.micBlocked ? (
-            <NoticeBanner
-              tone="warn"
-              text="Microphone access is blocked in system settings. Open HUSHH settings to change it; recording stays disabled until you do."
-            />
-          ) : null}
-          <RecordingIndicator visible={recorder.state !== 'idle'} durationMs={recorder.durationMs} levels={recorder.levels} />
-
-          <View style={styles.recorder}>
-            <VoiceButton
-              state={recorder.state}
-              durationMs={recorder.durationMs}
-              accessibilityLabel={
-                recipient ? `hold to send a ping to ${recipient.displayName}` : 'choose a contact first'
-              }
-              onPressIn={() => {
-                if (!recipient) {
-                  setNotice({
-                    text: 'Pick a contact below to aim the mic — a take recorded with nobody to encrypt it for cannot be saved.',
-                    tone: 'warn',
-                  });
-                  return;
-                }
-                void recorder.start();
-              }}
-              onPressOut={() => {
-                void recorder.send();
-              }}
-              onLongPress={recorder.lock}
-              onCancel={recorder.cancel}
-            />
+            <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant, fontVariant: ['tabular-nums'] }}>
+              {latestLabel}
+            </Text>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="send the recorded ping"
-            disabled={busy || recorder.state === 'idle' || !recipient}
-            onPress={() => {
-              void recorder.send();
-            }}
-            style={[
-              styles.primary,
-              {
-                borderColor: theme.colors.accent,
-                opacity: busy || recorder.state === 'idle' || !recipient ? 0.45 : 1,
-              },
-            ]}
-          >
-            <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.accent }}>
-              {recorder.sending ? 'encrypting…' : 'send ping'}
+          {pendingPings.length === 0 ? (
+            <Text allowFontScaling style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}>
+              No pings queued. Hold the circle above and your first Ping — 2–10 seconds, encrypted on this device —
+              appears here until the server accepts it.
             </Text>
-          </Pressable>
-          {!recipient ? (
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-              Pick a contact below to aim the mic.
-            </Text>
-          ) : null}
-        </View>
-
-        {/* ---- Queued pings: honest state ---- */}
-        {pendingPings.length > 0 ? (
-          <View style={[styles.panel, { borderColor: theme.colors.secondary, backgroundColor: theme.colors.surface }]}>
-            <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-              waiting to send
-            </Text>
-            {pendingPings.map((row) => (
-              <View key={row.id} style={styles.pendingRow}>
-                <Text
-                  allowFontScaling
-                  style={{ ...theme.typography.caption, color: theme.colors.textPrimary, flex: 1 }}
+          ) : (
+            pendingPings.slice(0, 4).map((row) => (
+              <PressableScale
+                key={row.id}
+                label={`ping to ${recipient?.displayName ?? 'your circle'}, ${deliveryLabel(row)}. tap to retry sending queued pings`}
+                onPress={() => {
+                  void retryQueue();
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: theme.spacing.md,
+                  padding: theme.spacing.md,
+                  paddingVertical: 10,
+                  borderRadius: theme.radius.lg,
+                }}
+              >
+                <View
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: theme.radius.full,
+                    backgroundColor: theme.colors.secondary,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
                 >
-                  ping · {deliveryLabel(row)}
+                  <Mark name="wave" size={18} color={theme.colors.onSecondary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <PingWave values={[]} color={theme.colors.secondary} />
+                </View>
+                <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurface, fontVariant: ['tabular-nums'] }}>
+                  {formatDuration(row.duration_ms)}
                 </Text>
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-                  {row.attempts} attempt{row.attempts === 1 ? '' : 's'}
+                <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant, maxWidth: 120 }}>
+                  {deliveryLabel(row)}
                 </Text>
-              </View>
-            ))}
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+              </PressableScale>
+            ))
+          )}
+
+          {pendingPings.length > 0 ? (
+            <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}>
               Queued pings leave this device only after the server accepts them. Nothing here is delivered yet.
             </Text>
-          </View>
-        ) : null}
+          ) : null}
+        </Card>
 
         {/* ---- Contacts: aim the mic, or fall back to a real call ---- */}
-        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}>
+        <Text allowFontScaling accessibilityRole="header" style={{ ...theme.typography['headline-md'], color: theme.colors.onBackground }}>
           talk to
         </Text>
 
         {contacts.loading ? <LoadingBlock rows={3} /> : null}
         {!contacts.loading && contacts.offline ? (
-          <ErrorState offline message="You are offline. Your circle cannot be loaded right now." onRetry={contacts.reload} />
+          <NoticeCard
+            tone="offline"
+            title="offline"
+            message="You are offline, so your circle cannot be loaded. Recording a Ping still works; it is queued until you reconnect."
+            actionLabel="retry"
+            onAction={contacts.reload}
+          />
         ) : null}
         {!contacts.loading && !contacts.offline && contacts.error ? (
-          <ErrorState message={contacts.error} onRetry={contacts.reload} />
+          <NoticeCard tone="error" title="circle failed to load" message={contacts.error} actionLabel="retry" onAction={contacts.reload} />
         ) : null}
         {!contacts.loading && !contacts.offline && !contacts.error && list.length === 0 ? (
-          <EmptyState
+          <NoticeCard
+            tone="empty"
             title="no one to talk to"
             message="Add a contact, then use an encrypted call or a private room until Walkie ships."
             actionLabel="open circle"
@@ -319,7 +905,7 @@ export default function WalkieRoute(): React.ReactElement {
             style={[
               styles.row,
               {
-                borderColor: recipient?.id === contact.id ? theme.colors.accent : theme.colors.border,
+                borderColor: recipient?.id === contact.id ? theme.colors.primary : theme.colors.outlineVariant,
                 backgroundColor: theme.colors.surface,
               },
             ]}
@@ -335,12 +921,12 @@ export default function WalkieRoute(): React.ReactElement {
               }}
               style={styles.rowMain}
             >
-              <ContactAvatar displayName={contact.displayName} size={44} verified={contact.verified} />
-              <View style={styles.rowText}>
-                <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+              <Avatar displayName={contact.displayName} size={44}  />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography['label-lg'], color: theme.colors.onSurface }}>
                   {contact.displayName}
                 </Text>
-                <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+                <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
                   {recipient?.id === contact.id ? 'mic aimed here' : 'ping target'}
                 </Text>
               </View>
@@ -352,41 +938,75 @@ export default function WalkieRoute(): React.ReactElement {
               onPress={() => void startCallWith(contact)}
               style={styles.rowAction}
             >
-              <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+              <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.primary }}>
                 call
               </Text>
             </Pressable>
           </View>
         ))}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="open private rooms"
+        <PressableScale
+          label="open private rooms"
           onPress={() => router.push('/rooms')}
-          style={[styles.alt, { borderColor: theme.colors.secondary }]}
+          style={[styles.wideGhost, { borderColor: theme.colors.secondary }]}
         >
-          <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.secondary }}>
+          <Text allowFontScaling style={{ ...theme.typography['label-lg'], color: theme.colors.secondary }}>
             open private rooms ({stateOf('FEATURE_PRIVATE_ROOMS')})
           </Text>
-        </Pressable>
+        </PressableScale>
       </ScrollView>
+
+      <ContactSheet
+        visible={picking}
+        contacts={list}
+        selectedId={recipientId}
+        busy={busy}
+        onPick={(contact) => {
+          setRecipientId(contact.userId);
+          setPicking(false);
+          setNotice(null);
+        }}
+        onCall={(contact) => {
+          setPicking(false);
+          void startCallWith(contact);
+        }}
+        onClose={() => setPicking(false)}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  scroll: { padding: 20, gap: 12, flexGrow: 1 },
-  panel: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 20, padding: 12 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+    gap: 12,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 9999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scroll: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 12, flexGrow: 1 },
+  center: { alignItems: 'center', gap: 20, paddingVertical: 24 },
+  selector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 9999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+  },
+  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 20, padding: 12 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowText: { flex: 1, gap: 2 },
   rowAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  dot: { width: 36, height: 36, borderRadius: 999, borderWidth: 1 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  checkbox: { width: 20, height: 20, borderRadius: 6, borderWidth: 2 },
-  recorder: { alignItems: 'center', paddingVertical: 4 },
-  primary: { borderWidth: 1, borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  pendingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  alt: { borderWidth: 1, borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  wideGhost: { minHeight: 52, borderRadius: 9999, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
 });

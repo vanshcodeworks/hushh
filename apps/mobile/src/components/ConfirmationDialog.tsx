@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '~/theme';
 import { HushButton } from './HushButton';
 
@@ -39,25 +39,25 @@ export function ConfirmationDialog({
             styles.card,
             {
               backgroundColor: theme.colors.surface,
-              borderColor: destructive ? theme.colors.danger : theme.colors.border,
-              borderRadius: theme.radius.lg,
+              borderColor: destructive ? theme.colors.error : theme.colors.outlineVariant,
+              borderRadius: theme.radius['2xl'],
             },
           ]}
         >
           <Text
             accessibilityRole="header"
             allowFontScaling
-            style={{ ...theme.typography.heading, color: theme.colors.textPrimary }}
+            style={[theme.typography['headline-md'], { color: theme.colors.onSurface }]}
           >
             {title}
           </Text>
-          <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
+          <Text allowFontScaling style={[theme.typography['body-md'], { color: theme.colors.onSurfaceVariant }]}>
             {message}
           </Text>
           {confirmationPhrase ? (
             <Text
               allowFontScaling
-              style={{ ...theme.typography.caption, color: theme.colors.danger, textTransform: 'uppercase' }}
+              style={[theme.typography['mono-md'], { color: theme.colors.error, textTransform: 'uppercase' }]}
             >
               type {confirmationPhrase} to confirm
             </Text>

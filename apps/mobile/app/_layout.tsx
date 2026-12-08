@@ -196,13 +196,13 @@ export function NoticeBanner({
 }): React.ReactElement | null {
   const theme = useTheme();
   if (!text) return null;
-  const color = tone === 'warn' ? theme.colors.danger : theme.colors.secondary;
+  const color = tone === 'warn' ? theme.colors.error : theme.colors.secondary;
   return (
     <View
       accessibilityRole="alert"
       style={[styles.notice, { borderColor: color, backgroundColor: theme.colors.surface }]}
     >
-      <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textPrimary }}>
+      <Text allowFontScaling style={{ ...theme.typography['label-sm'], color: theme.colors.onSurface }}>
         {text}
       </Text>
     </View>

@@ -1,17 +1,11 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useTheme } from '~/theme';
 import { Waveform } from './Waveform';
 import { formatDuration } from './DurationLabel';
 
-/** Live recording indicator: pulsing mic dot, timer and live waveform. */
+/** Live recording indicator: pulsing rec dot, live waveform and timer. */
 export function RecordingIndicator({
   visible,
   durationMs,
@@ -22,26 +16,45 @@ export function RecordingIndicator({
   levels: readonly number[];
 }): React.ReactElement | null {
   const theme = useTheme();
-  const opacity = useSharedValue(0);
+  const pulse = useSharedValue(0);
 
   React.useEffect(() => {
-    opacity.value = visible ? withRepeat(withTiming(1, { duration: 800 }), -1, true) : withTiming(0, { duration: 150 });
-  }, [opacity, visible]);
+    if (!visible) return;
+    pulse.value = 0;
+    const { duration, easing } = theme.motion.callPulse;
+    pulse.value = withRepeat(withTiming(1, { duration, easing: Easing.bezier(...easing) }), -1, true);
+  }, [visible, pulse, theme.motion.callPulse]);
 
-  const dotStyle = useAnimatedStyle(() => ({ opacity: 0.4 + opacity.value * 0.6 }));
+  const dotStyle = useAnimatedStyle(() => ({ opacity: 0.45 + pulse.value * 0.55 }));
   if (!visible) return null;
 
   return (
     <View
       accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       accessibilityLabel={`recording, ${formatDuration(durationMs)}`}
-      style={[styles.wrap, { backgroundColor: theme.colors.surface, borderColor: theme.colors.recording }]}
+      style={[
+        styles.wrap,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.outlineVariant,
+          borderRadius: theme.radius.full,
+          paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.sm,
+        },
+      ]}
     >
-      <Animated.View style={[styles.dot, dotStyle, { backgroundColor: theme.colors.recording }]} />
+      <Animated.View style={[styles.dot, dotStyle, { backgroundColor: theme.colors.error }]} />
       <View style={styles.timer}>
-        <Waveform values={levels} height={22} animate />
+        <Waveform values={levels} height={22} barWidth={3} barGap={4} animate />
       </View>
-      <Animated.Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.recording }}>
+      <Animated.Text
+        allowFontScaling
+        style={[
+          theme.typography['mono-md'],
+          { color: theme.colors.onBackground, fontVariant: ['tabular-nums'] },
+        ]}
+      >
         {formatDuration(durationMs)}
       </Animated.Text>
     </View>
@@ -54,9 +67,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    alignSelf: 'center',
   },
   dot: { width: 10, height: 10, borderRadius: 5 },
   timer: { minWidth: 96, maxWidth: 160 },

@@ -19,25 +19,32 @@ export function ErrorState({
   offline = false,
 }: ErrorStateProps): React.ReactElement {
   const theme = useTheme();
-  const color = offline ? theme.colors.textSecondary : theme.colors.danger;
+  const color = offline ? theme.colors.onSurfaceVariant : theme.colors.error;
   return (
     <View
       accessibilityRole="alert"
       style={[
         styles.wrap,
-        { borderColor: color, backgroundColor: theme.colors.surface },
+        {
+          borderColor: color,
+          backgroundColor: theme.colors.surface,
+          borderRadius: theme.radius.xl,
+        },
       ]}
     >
       <Text
         allowFontScaling
         accessibilityRole="header"
-        style={{ ...theme.typography.label, color, textTransform: 'uppercase', letterSpacing: 0.6 }}
+        style={[theme.typography['label-sm'], { color, textTransform: 'uppercase', letterSpacing: 0.6 }]}
       >
         {title ?? (offline ? 'offline' : 'error')}
       </Text>
       <Text
         allowFontScaling
-        style={{ ...theme.typography.body, color: theme.colors.textPrimary, textAlign: 'center' }}
+        style={[
+          theme.typography['body-md'],
+          { color: theme.colors.onSurface, textAlign: 'center' },
+        ]}
       >
         {message}
       </Text>
@@ -49,7 +56,6 @@ export function ErrorState({
 const styles = StyleSheet.create({
   wrap: {
     borderWidth: 1,
-    borderRadius: 16,
     padding: 16,
     gap: 8,
     alignItems: 'center',

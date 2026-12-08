@@ -95,4 +95,5 @@ const styles = StyleSheet.create({
   wrap: { position: 'relative' },
   image: { resizeMode: 'cover' },
   fallback: { alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', bottom: 0, right: 0, borderWidth: 2 },
 });

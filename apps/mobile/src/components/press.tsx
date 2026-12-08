@@ -48,7 +48,11 @@ export function usePressScale(scaleTo?: number): UsePressScaleResult {
     scale.value = withTiming(1, timing);
   }, [scale, timing]);
 
-  return { animatedStyle, onPressIn, onPressOut };
+  return {
+    animatedStyle: animatedStyle as unknown as StyleProp<ViewStyle>,
+    onPressIn,
+    onPressOut,
+  };
 }
 
 /**

@@ -16,3 +16,13 @@ export * from './PrivacyIndicator';
 export * from './WidgetPreview';
 export * from './BottomSheet';
 export * from './ConfirmationDialog';
+
+// Tactile Bento primitives added for the Stitch screens.
+export * from './BentoCard';
+export * from './StatusPill';
+export * from './SectionHeader';
+export * from './IconGlyph';
+export * from './SegmentedFilter';
+export * from './DurationChip';
+export * from './TrustCode';
+export * from './WaveformScrubber';

@@ -1,8 +1,9 @@
 import React from 'react';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
 import { useTheme, type ThemeName } from '../theme/index';
+import type { TypographyToken } from '../theme/tokens';
 
-export type TypographyVariant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption';
+export type TypographyVariant = TypographyToken;
 
 export interface ThemedTextProps {
   children: React.ReactNode;
@@ -17,8 +18,8 @@ export interface ThemedTextProps {
 /** Text using theme typography tokens. Never hardcode colors in screens. */
 export function ThemedText({
   children,
-  variant = 'body',
-  color = 'textPrimary',
+  variant = 'body-md',
+  color = 'onSurface',
   style,
   numberOfLines,
   accessibilityRole,

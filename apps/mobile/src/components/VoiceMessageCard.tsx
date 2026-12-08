@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { Message, DeliveryState } from '@hushh/contracts';
 import { useTheme } from '~/theme';
+import { AnimatedPressable, usePressScale } from './press';
 import { ContactAvatar } from './ContactAvatar';
 import { DurationLabel } from './DurationLabel';
 import { EncryptedBadge } from './EncryptedBadge';
@@ -54,6 +55,7 @@ export function VoiceMessageCard({
   onReact,
 }: VoiceMessageCardProps): React.ReactElement {
   const theme = useTheme();
+  const replyScale = usePressScale();
   // Local outbox state is not carried in the shared Message contract; incoming
   // messages derive delivery from timestamps.
   const derivedDelivery: DeliveryState = message.readAt
@@ -64,14 +66,16 @@ export function VoiceMessageCard({
   const delivery: DeliveryState =
     (message as unknown as { state?: DeliveryState }).state ?? derivedDelivery;
 
+  const ago = relativeFromNow(message.createdAt);
+
   return (
     <View
       style={[
         styles.card,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-          borderRadius: theme.radius.lg,
+          borderColor: theme.colors.outlineVariant,
+          borderRadius: theme.radius.xl,
         },
       ]}
     >
@@ -83,12 +87,22 @@ export function VoiceMessageCard({
           verified={verified}
         />
         <View style={styles.headerText}>
-          <Text allowFontScaling numberOfLines={1} style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-            {senderName}
+          <Text allowFontScaling numberOfLines={1} style={[theme.typography['title-md'], { color: theme.colors.onSurface }]}>
+            {outgoing ? `to ${senderName}` : senderName}
           </Text>
-          <DurationLabel durationMs={message.durationMs} />
+          <Text allowFontScaling numberOfLines={1} style={[theme.typography['mono-sm'], { color: theme.colors.onSurfaceVariant }]}>
+            {ago} · Encrypted
+          </Text>
         </View>
-        <EncryptedBadge verified={verified} />
+        {!outgoing && !message.readAt ? (
+          <View
+            accessibilityRole="none"
+            accessibilityLabel="Unread"
+            style={[styles.unread, { backgroundColor: theme.colors.primary }]}
+          />
+        ) : (
+          <EncryptedBadge verified={verified} />
+        )}
       </View>
 
       {onTogglePlayback ? (
@@ -112,45 +126,46 @@ export function VoiceMessageCard({
       <View style={styles.footer}>
         <Text
           allowFontScaling
-          style={{
-            ...theme.typography.caption,
-            color: delivery === 'failed' ? theme.colors.danger : theme.colors.textSecondary,
-          }}
+          style={[
+            theme.typography['mono-sm'],
+            {
+              color: delivery === 'failed' ? theme.colors.error : theme.colors.onSurfaceVariant,
+              fontVariant: ['tabular-nums'],
+            },
+          ]}
         >
           {DELIVERY_LABEL[delivery]}
           {message.expiresAt ? ' · expires' : ''}
           {message.playOnce ? ' · play once' : ''}
         </Text>
         {onReply ? (
-          <Pressable
+          <AnimatedPressable
             accessibilityRole="button"
             accessibilityLabel="reply with voice"
             onPress={onReply}
-            style={styles.reply}
+            onPressIn={replyScale.onPressIn}
+            onPressOut={replyScale.onPressOut}
+            style={[styles.reply, replyScale.animatedStyle]}
           >
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.accent }}>
+            <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.primary }]}>
               reply
             </Text>
-          </Pressable>
+          </AnimatedPressable>
         ) : null}
       </View>
 
       {message.reactions.length > 0 ? (
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-          {message.reactions.join(' ')}
-        </Text>
+        <View style={styles.reactionRow}>
+          {message.reactions.map((reaction, index) => (
+            <View key={`${reaction}-${index}`} style={styles.reactionBubble}>
+              <Text style={{ fontSize: 14 }}>{reaction}</Text>
+            </View>
+          ))}
+        </View>
       ) : onReact ? (
         <View style={styles.reactions}>
           {REACTIONS.map((emoji) => (
-            <Pressable
-              key={emoji}
-              accessibilityRole="button"
-              accessibilityLabel={`react with ${emoji}`}
-              onPress={() => onReact(emoji)}
-              style={styles.reaction}
-            >
-              <Text style={{ fontSize: 14 }}>{emoji}</Text>
-            </Pressable>
+            <ReactionChip key={emoji} emoji={emoji} onPress={() => onReact(emoji)} />
           ))}
         </View>
       ) : null}
@@ -158,13 +173,61 @@ export function VoiceMessageCard({
   );
 }
 
+function relativeFromNow(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return '';
+  const seconds = Math.max(0, Math.round((Date.now() - then) / 1000));
+  if (seconds < 60) return 'just now';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days}d ago`;
+}
+
+function ReactionChip({ emoji, onPress }: { emoji: string; onPress: () => void }): React.ReactElement {
+  const theme = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = usePressScale();
+  return (
+    <AnimatedPressable
+      accessibilityRole="button"
+      accessibilityLabel={`react with ${emoji}`}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+      style={[
+        styles.reactionChip,
+        {
+          borderColor: theme.colors.outlineVariant,
+          backgroundColor: theme.colors.surface,
+          minHeight: 32,
+        },
+        animatedStyle,
+      ]}
+    >
+      <Text style={{ fontSize: 14 }}>{emoji}</Text>
+    </AnimatedPressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  card: { padding: 14, gap: 10, borderWidth: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  card: { padding: 16, gap: 12, borderWidth: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerText: { flex: 1, gap: 2 },
+  unread: { width: 10, height: 10, borderRadius: 5 },
   staticWaveform: { flexDirection: 'row', justifyContent: 'flex-end' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  reply: { minHeight: 32, justifyContent: 'center' },
+  reply: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 4 },
+  reactionRow: { flexDirection: 'row', gap: 6 },
+  reactionBubble: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   reactions: { flexDirection: 'row', gap: 6 },
-  reaction: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  reactionChip: {
+    minWidth: 44,
+    borderWidth: 1,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
 });

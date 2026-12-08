@@ -1,5 +1,6 @@
 /**
- * Onboarding stack: welcome → privacy → identity → permissions.
+ * Onboarding stack: welcome → privacy → create-account → identity → permissions,
+ * with sign-in as the alternative entry for an existing account.
  * Every screen has exactly one primary action; nothing is auto-advanced.
  */
 import React from 'react';
@@ -19,7 +20,9 @@ export default function OnboardingLayout(): React.ReactElement {
     >
       <Stack.Screen name="welcome" />
       <Stack.Screen name="privacy" />
+      <Stack.Screen name="create-account" />
       <Stack.Screen name="identity" />
+      <Stack.Screen name="sign-in" />
       <Stack.Screen name="permissions" />
     </Stack>
   );

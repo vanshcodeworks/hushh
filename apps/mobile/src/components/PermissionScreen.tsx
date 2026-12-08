@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '~/theme';
 import { HushButton } from './HushButton';
+import { IconGlyph } from './IconGlyph';
 
 export type PermissionKind = 'microphone' | 'notifications' | 'camera' | 'battery';
 
@@ -45,33 +46,43 @@ export function PermissionScreen({
   const copy = COPY[kind];
   return (
     <View style={styles.wrap}>
-      <View style={[styles.glyph, { borderColor: theme.colors.accent }]}>
-        <View style={[styles.dot, { backgroundColor: theme.colors.accent }]} />
+      <View
+        style={[
+          styles.glyph,
+          {
+            borderColor: theme.colors.primary,
+            backgroundColor: theme.colors.surface,
+            borderRadius: theme.radius.full,
+          },
+        ]}
+      >
+        <IconGlyph name="mic" size={30} color={theme.colors.primary} />
       </View>
       <Text
         accessibilityRole="header"
         allowFontScaling
-        style={{ ...theme.typography.title, color: theme.colors.textPrimary, textAlign: 'center' }}
+        style={[theme.typography['headline-md'], { color: theme.colors.onBackground, textAlign: 'center' }]}
       >
         {copy.title}
       </Text>
       <Text
         allowFontScaling
-        style={{
-          ...theme.typography.body,
-          color: theme.colors.textSecondary,
-          textAlign: 'center',
-          maxWidth: 320,
-        }}
+        style={[
+          theme.typography['body-md'],
+          { color: theme.colors.onSurfaceVariant, textAlign: 'center', maxWidth: 320 },
+        ]}
       >
         {copy.body}
       </Text>
       {blocked ? (
         <Text
           allowFontScaling
-          style={{ ...theme.typography.caption, color: theme.colors.danger, textAlign: 'center', maxWidth: 320 }}
+          style={[
+            theme.typography['label-sm'],
+            { color: theme.colors.error, textAlign: 'center', maxWidth: 320 },
+          ]}
         >
-          Permissions are blocked in system settings. Open HUSHH settings to change this.
+          Permissions are blocked in system settings. Open HUSSH settings to change this.
         </Text>
       ) : null}
       <HushButton label={copy.action} onPress={onRequest} />
@@ -85,10 +96,8 @@ const styles = StyleSheet.create({
   glyph: {
     width: 64,
     height: 64,
-    borderRadius: 999,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: { width: 18, height: 18, borderRadius: 9 },
 });

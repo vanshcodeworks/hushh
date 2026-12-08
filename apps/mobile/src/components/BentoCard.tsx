@@ -34,6 +34,7 @@ export function BentoCard({
   testID,
 }: BentoCardProps): React.ReactElement {
   const theme = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = usePressScale();
   const accentColor = ACCENT_COLOR[accent](theme);
   const borderColor = accent === 'none' ? theme.colors.outlineVariant : accentColor;
   const pad = padding ?? theme.spacing.lg;
@@ -48,7 +49,6 @@ export function BentoCard({
   const base: ViewStyle = { backgroundColor: theme.colors.surface, borderColor, borderRadius: theme.radius.xl };
 
   if (onPress) {
-    const { animatedStyle, onPressIn, onPressOut } = usePressScale();
     return (
       <AnimatedPressable
         accessibilityRole="button"
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tint: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     opacity: 0.05,
   },
 });

@@ -26,28 +26,30 @@ export function EmptyState({
       <View
         style={[
           styles.mark,
-          { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+          {
+            borderColor: theme.colors.outlineVariant,
+            backgroundColor: theme.colors.surface,
+            borderRadius: theme.radius.xl,
+          },
         ]}
       >
-        <View style={[styles.bar, { backgroundColor: theme.colors.accent }]} />
+        <View style={[styles.bar, { backgroundColor: theme.colors.primary }]} />
         <View style={[styles.barShort, { backgroundColor: theme.colors.secondary }]} />
-        <View style={[styles.bar, { backgroundColor: theme.colors.textSecondary }]} />
+        <View style={[styles.bar, { backgroundColor: theme.colors.onSurfaceVariant }]} />
       </View>
       <Text
         allowFontScaling
         accessibilityRole="header"
-        style={{ ...theme.typography.heading, color: theme.colors.textPrimary, textAlign: 'center' }}
+        style={[theme.typography['headline-md'], { color: theme.colors.onBackground, textAlign: 'center' }]}
       >
         {title}
       </Text>
       <Text
         allowFontScaling
-        style={{
-          ...theme.typography.body,
-          color: theme.colors.textSecondary,
-          textAlign: 'center',
-          maxWidth: 320,
-        }}
+        style={[
+          theme.typography['body-md'],
+          { color: theme.colors.onSurfaceVariant, textAlign: 'center', maxWidth: 320 },
+        ]}
       >
         {message}
       </Text>
@@ -70,7 +72,6 @@ const styles = StyleSheet.create({
   mark: {
     width: 64,
     height: 64,
-    borderRadius: 20,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

@@ -17,13 +17,12 @@
  *   their true queue state (`deliveryLabel`), never as "sent".
  */
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { fireHaptic } from '~/design/haptics';
 import { Icon, type IconName } from '~/design/Icon';
 import { useTheme } from '~/theme';
-import { msUntilExpiry } from '~/features/audio/playback';
-import { playbackStatusCopy } from '~/features/audio/playback';
+import { msUntilExpiry, playbackStatusCopy } from '~/features/audio/playback';
 import { useDropPlayback } from '~/hooks/useDropPlayback';
 import { useResource } from '../_layout';
 import { getMe } from '~/services/auth';
@@ -31,7 +30,7 @@ import { listContacts } from '~/services/contacts';
 import { errorMessage } from '~/services/api-client';
 import { deliveryLabel, flushOutbox, listUnsent, type OutboxRow } from '~/services/outbox';
 import { listMessages, sendReceipt } from '~/services/messages';
-import type { Message, MessageKind, Waveform } from '@hushh/contracts';
+import type { Message, MessageKind } from '@hushh/contracts';
 
 /* ------------------------------------------------------------------ *
  * Local formatting helpers (the shared components are being redesigned
@@ -102,18 +101,6 @@ function initialsOf(displayName: string): string {
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
-}
-
-/** Reads the stored waveform JSON; a malformed row degrades to a flat bar. */
-function waveformOf(values: readonly number[] | string | undefined): Waveform {
-  if (Array.isArray(values)) return values as Waveform;
-  if (typeof values !== 'string') return [];
-  try {
-    const parsed: unknown = JSON.parse(values);
-    return Array.isArray(parsed) ? (parsed as Waveform) : [];
-  } catch {
-    return [];
-  }
 }
 
 /** Stitch bar geometry: 4px bars, 4px gutters, pill ends, 8..height tall. */
@@ -1172,7 +1159,7 @@ export default function DropsRoute(): React.ReactElement {
         </View>
 
         <Text allowFontScaling style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}>
-          {`${items.length} loaded · ${unreadCount} unread · ${waveformOf(unsent.data?.length).length} in the outbox`}
+          {`${items.length} loaded · ${unreadCount} unread · ${visibleOutbox.length} queued on this device`}
         </Text>
       </ScrollView>
     </View>
@@ -1182,8 +1169,6 @@ export default function DropsRoute(): React.ReactElement {
 /* ------------------------------------------------------------------ *
  * Styles
  * ------------------------------------------------------------------ */
-
-import { Image } from 'react-native';
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import type { StyleProp, ViewStyle } from 'react-native';
 import { useTheme } from '~/theme';
+import { AnimatedPressable, usePressScale } from './press';
+import { IconGlyph, type IconName } from './IconGlyph';
 
 export type CallActionKind = 'mute' | 'speaker' | 'bluetooth' | 'end' | 'answer' | 'reply' | 'keypad';
 
@@ -11,6 +12,8 @@ export interface CallActionButtonProps {
   active?: boolean;
   onPress: () => void;
   label?: string;
+  /** Optional caption rendered under the control (calling screen). */
+  caption?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -25,54 +28,85 @@ const LABELS: Record<CallActionKind, string> = {
   keypad: 'dial pad',
 };
 
-/** Active/on state uses the accent; destructive actions use danger. */
+/** Map each action to a glyph from the set; unmapped kinds fall back to a dot. */
+const GLYPH: Partial<Record<CallActionKind, IconName>> = {
+  mute: 'mic',
+  answer: 'phone',
+  end: 'phone-off',
+  reply: 'reply',
+};
+
+/** Active/on state uses primary; destructive actions use error; answer uses success. */
 export function CallActionButton({
   kind,
   active = false,
   onPress,
   label,
+  caption,
   style,
   testID,
 }: CallActionButtonProps): React.ReactElement {
   const theme = useTheme();
+  const { animatedStyle, onPressIn, onPressOut } = usePressScale();
   const destructive = kind === 'end';
   const good = kind === 'answer';
+  const solid = destructive || good || active;
+
   const background = destructive
-    ? theme.colors.danger
+    ? theme.colors.error
     : good
       ? theme.colors.success
       : active
-        ? theme.colors.accent
-        : theme.colors.surface;
-  const foreground = destructive || good ? theme.colors.background : theme.colors.textPrimary;
+        ? theme.colors.primary
+        : theme.colors.surfaceElevated;
+  const foreground = destructive
+    ? theme.colors.onError
+    : good
+      ? theme.colors.onSuccess
+      : active
+        ? theme.colors.onPrimary
+        : theme.colors.onSurface;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label ?? LABELS[kind]}
-      accessibilityState={{ selected: active, disabled: false }}
-      testID={testID}
-      onPress={() => {
-        void Haptics.impactAsync(kind === 'end' ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium);
-        onPress();
-      }}
-      style={({ pressed }) => [
-        styles.button,
-        {
-          backgroundColor: background,
-          opacity: pressed ? 0.85 : 1,
-          borderWidth: destructive || good ? 0 : 1,
-          borderColor: active ? theme.colors.accent : theme.colors.border,
-        },
-        style,
-      ]}
-    >
-      <View style={[styles.icon, { backgroundColor: foreground }]} />
-    </Pressable>
+    <View style={[styles.column, style]}>
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityLabel={label ?? LABELS[kind]}
+        accessibilityState={{ selected: active }}
+        testID={testID}
+        onPress={() => {
+          void Haptics.impactAsync(kind === 'end' ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium);
+          onPress();
+        }}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        style={[
+          styles.button,
+          { backgroundColor: background, borderWidth: solid ? 0 : 1, borderColor: theme.colors.outlineVariant },
+          animatedStyle,
+        ]}
+      >
+        {GLYPH[kind] ? (
+          <IconGlyph name={GLYPH[kind]!} size={24} color={foreground} />
+        ) : (
+          <View style={[styles.dot, { backgroundColor: foreground }]} />
+        )}
+      </AnimatedPressable>
+      {caption ? (
+        <Text
+          allowFontScaling
+          numberOfLines={1}
+          style={[theme.typography['label-sm'], { color: active ? theme.colors.primary : theme.colors.onSurfaceVariant }]}
+        >
+          {caption}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  column: { alignItems: 'center', gap: 6 },
   button: {
     width: 60,
     height: 60,
@@ -80,5 +114,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  icon: { width: 18, height: 18, borderRadius: 4 },
+  dot: { width: 18, height: 18, borderRadius: 4 },
 });

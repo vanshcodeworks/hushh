@@ -1,98 +1,85 @@
 /**
- * Device identity + account.
+ * Device identity: the fingerprint other people compare during Trust Check.
  *
- * Creates the real device identity through the crypto adapter path
- * (`createLocalDeviceRegistration`) and either registers it for an existing
- * account or creates the account with it. If @hushh/crypto does not expose an
- * adapter in this build the screen says so and offers a retry — it never fakes
- * an identity.
+ * The identity is created through the crypto adapter path
+ * (`createLocalDeviceRegistration`) and, when an account already exists on this
+ * device (sign-in flow), registered to it with `registerDevice`. If
+ * @hushh/crypto does not expose an adapter in this build the screen says so and
+ * offers a retry — it never fakes an identity or a fingerprint.
+ *
+ * Account creation lives in `create-account.tsx`; this screen only shows the
+ * identity that was generated for this device.
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { EmptyState, ErrorState, HushButton, LoadingSkeleton } from '~/components';
-import { useTheme } from '~/theme';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EmptyState, ErrorState, LoadingSkeleton } from '~/components';
+import { useFontsReady, useTheme } from '~/theme';
 import { useOnline } from '../_layout';
-import { register } from '~/services/auth';
-import { createLocalDeviceRegistration, registerDevice } from '~/services/devices';
+import { registerDevice } from '~/services/devices';
+import { createLocalDeviceRegistration } from '~/services/devices';
 import { getAccessToken } from '~/services/token-store';
 import { errorMessage } from '~/services/api-client';
-import { OnboardingBack } from './_layout';
+import { OnboardingHeader, PillButton } from './welcome';
 
 type Phase = 'idle' | 'creating' | 'registering' | 'ready';
 
 export default function IdentityRoute(): React.ReactElement {
   const theme = useTheme();
+  const fontsReady = useFontsReady();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const online = useOnline();
+  const params = useLocalSearchParams<{ fingerprint?: string; notice?: string }>();
 
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>(params.fingerprint ? 'ready' : 'idle');
+  const [fingerprint, setFingerprint] = useState<string | null>(params.fingerprint ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [password, setPassword] = useState('');
 
   const hasAccount = Boolean(getAccessToken());
   const busy = phase === 'creating' || phase === 'registering';
+  const notice = typeof params.notice === 'string' ? params.notice : null;
 
-  const createIdentity = async (): Promise<string> => {
+  const createIdentity = async (): Promise<void> => {
     setPhase('creating');
     setError(null);
     try {
-      const { registration, bundle } = await createLocalDeviceRegistration('HUSHH Android');
+      const { registration, bundle } = await createLocalDeviceRegistration('HUSSH Android');
       setFingerprint(bundle.fingerprint);
       if (getAccessToken()) {
         setPhase('registering');
         await registerDevice(registration);
       }
       setPhase('ready');
-      return bundle.fingerprint;
     } catch (cause) {
       setPhase('idle');
       setError(errorMessage(cause));
-      return '';
     }
   };
 
-  const createAccount = async (): Promise<void> => {
-    setFormError(null);
-    if (username.trim().length < 3 || !/^[a-z0-9_]+$/.test(username.trim())) {
-      setFormError('Username: 3–32 lowercase letters, digits or underscores.');
-      return;
-    }
-    if (displayName.trim().length < 1) {
-      setFormError('Display name is required.');
-      return;
-    }
-    if (password.length < 12) {
-      setFormError('Password must be at least 12 characters.');
-      return;
-    }
-    setSubmitting(true);
-    setPhase('creating');
-    setError(null);
-    try {
-      const { registration } = await createLocalDeviceRegistration('HUSHH Android');
-      setPhase('registering');
-      await register({ username: username.trim(), displayName: displayName.trim(), password, device: registration });
-      setPhase('ready');
-    } catch (cause) {
-      setPhase('idle');
-      setError(errorMessage(cause));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  if (!fontsReady) {
+    return <View style={{ flex: 1, backgroundColor: theme.colors.background }} />;
+  }
 
   if (busy) {
     return (
-      <View style={[styles.wrap, { backgroundColor: theme.colors.background }]}>
+      <View
+        style={[
+          styles.wrap,
+          {
+            backgroundColor: theme.colors.background,
+            paddingTop: insets.top + theme.spacing['3xl'],
+          },
+        ]}
+      >
         <LoadingSkeleton height={20} width="60%" />
-        <LoadingSkeleton height={120} radius={24} />
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+        <LoadingSkeleton height={120} radius={theme.radius.xl} />
+        <Text
+          allowFontScaling
+          style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
+        >
           {phase === 'creating' ? 'generating keys in the device keystore…' : 'registering with the server…'}
         </Text>
       </View>
@@ -101,7 +88,15 @@ export default function IdentityRoute(): React.ReactElement {
 
   if (error) {
     return (
-      <View style={[styles.wrap, { backgroundColor: theme.colors.background }]}>
+      <View
+        style={[
+          styles.wrap,
+          {
+            backgroundColor: theme.colors.background,
+            paddingTop: insets.top + theme.spacing['3xl'],
+          },
+        ]}
+      >
         <ErrorState
           message={error}
           retryLabel="try again"
@@ -110,124 +105,153 @@ export default function IdentityRoute(): React.ReactElement {
             void createIdentity();
           }}
         />
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
+        <Text
+          allowFontScaling
+          style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
+        >
           The crypto adapter in @hushh/crypto is not exposed by this build. Device identity creation is
           pending that adapter; no key material is generated or stored until it is.
         </Text>
-        <OnboardingBack onPress={() => router.back()} />
+        <OnboardingHeader
+          step={hasAccount ? 'STEP 2 OF 2' : 'STEP 4 OF 5'}
+          onBack={() => router.back()}
+        />
       </View>
     );
   }
 
   if (phase === 'idle' && !fingerprint) {
     return (
-      <View style={[styles.wrap, { backgroundColor: theme.colors.background }]}>
-        <EmptyState
-          title="no device identity yet"
-          message="HUSHH generates an X25519 + Ed25519 identity in the platform keystore. Only public material is ever uploaded."
-          actionLabel="create device identity"
-          onAction={() => {
-            void createIdentity();
-          }}
+      <View
+        style={[
+          styles.wrap,
+          {
+            backgroundColor: theme.colors.background,
+            paddingTop: insets.top + theme.spacing['3xl'],
+            paddingBottom: insets.bottom + theme.spacing['3xl'],
+          },
+        ]}
+      >
+        <OnboardingHeader
+          step={hasAccount ? 'STEP 2 OF 2' : 'STEP 4 OF 5'}
+          onBack={() => router.back()}
         />
-        <OnboardingBack onPress={() => router.back()} />
+        <View style={styles.body}>
+          <EmptyState
+            title="no device identity yet"
+            message="HUSSH generates an X25519 + Ed25519 identity in the platform keystore. Only public material is ever uploaded."
+            actionLabel="create device identity"
+            onAction={() => {
+              void createIdentity();
+            }}
+          />
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={[styles.wrap, { backgroundColor: theme.colors.background }]}>
-      <OnboardingBack onPress={() => router.back()} />
+    <View
+      style={[
+        styles.wrap,
+        {
+          backgroundColor: theme.colors.background,
+          paddingTop: insets.top + theme.spacing['3xl'],
+          paddingBottom: insets.bottom + theme.spacing['3xl'],
+        },
+      ]}
+    >
+      <OnboardingHeader
+        step={hasAccount ? 'STEP 2 OF 2' : 'STEP 4 OF 5'}
+        onBack={() => router.back()}
+      />
 
-      <Text
-        allowFontScaling
-        accessibilityRole="header"
-        style={{ ...theme.typography.title, color: theme.colors.textPrimary }}
-      >
-        your device identity
-      </Text>
-      <Text allowFontScaling style={{ ...theme.typography.body, color: theme.colors.textSecondary }}>
-        This fingerprint is what other people compare during Trust Check. It never changes unless you
-        reinstall or a new device is added.
-      </Text>
+      <View style={[styles.body, { gap: theme.spacing.xl }]}>
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text
+            allowFontScaling
+            accessibilityRole="header"
+            style={{ ...theme.typography['headline-lg'], color: theme.colors.onBackground }}
+          >
+            Your device identity
+          </Text>
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
+          >
+            This fingerprint is what other people compare during Trust Check. It never changes unless
+            you reinstall or a new device is added.
+          </Text>
+        </View>
 
-      <View style={[styles.fingerprint, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-        <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-          {fingerprint ?? 'unavailable'}
-        </Text>
-        <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-          {phase === 'ready' ? 'identity created and registered' : 'identity created locally'}
+        <View
+          style={[
+            styles.fingerprint,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.outlineVariant,
+              borderRadius: theme.radius.xl,
+              padding: theme.spacing.xl,
+              gap: theme.spacing.sm,
+            },
+          ]}
+        >
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['mono-md'], color: theme.colors.onSurface }}
+          >
+            {fingerprint ?? 'unavailable'}
+          </Text>
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['label-sm'], color: theme.colors.onSurfaceVariant }}
+          >
+            {phase === 'ready' ? 'identity created and registered' : 'identity created locally'}
+          </Text>
+        </View>
+
+        {notice ? (
+          <Text
+            allowFontScaling
+            style={{ ...theme.typography['mono-sm'], color: theme.colors.onSurfaceVariant }}
+          >
+            {notice}
+          </Text>
+        ) : null}
+
+        {!online ? (
+          <ErrorState offline message="You are offline. HUSSH will finish the last step on the next launch." />
+        ) : null}
+
+        <Text
+          allowFontScaling
+          style={{ ...theme.typography['body-md'], color: theme.colors.onSurfaceVariant }}
+        >
+          This identity is registered to your account on this device. Compare it out of band before you
+          trust a new device.
         </Text>
       </View>
 
-      {!online ? <ErrorState offline message="You are offline. Account creation needs the server." /> : null}
-
-      {hasAccount ? (
-        <View style={styles.form}>
-          <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.textSecondary }}>
-            You already have an account on this device. The identity above is registered to it.
-          </Text>
-          <HushButton
-            label="continue"
-            onPress={() => router.push('/(onboarding)/permissions')}
-            disabled={phase !== 'ready'}
-          />
-        </View>
-      ) : (
-        <View style={styles.form}>
-          <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
-            create your account
-          </Text>
-          <TextInput
-            accessibilityLabel="username"
-            placeholder="username"
-            placeholderTextColor={theme.colors.textSecondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={username}
-            onChangeText={setUsername}
-            style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.textPrimary, backgroundColor: theme.colors.surface }]}
-          />
-          <TextInput
-            accessibilityLabel="display name"
-            placeholder="display name"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={displayName}
-            onChangeText={setDisplayName}
-            style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.textPrimary, backgroundColor: theme.colors.surface }]}
-          />
-          <TextInput
-            accessibilityLabel="password"
-            placeholder="password (12+ characters)"
-            placeholderTextColor={theme.colors.textSecondary}
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-            style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.textPrimary, backgroundColor: theme.colors.surface }]}
-          />
-          {formError ? (
-            <Text allowFontScaling style={{ ...theme.typography.caption, color: theme.colors.danger }}>
-              {formError}
-            </Text>
-          ) : null}
-          <HushButton
-            label="create account"
-            loading={submitting}
-            disabled={phase !== 'ready' || !online || submitting}
-            onPress={() => {
-              void createAccount();
-            }}
-            accessibilityHint="creates the account with the device identity above"
-          />
-        </View>
-      )}
+      <PillButton
+        label="continue"
+        disabled={phase !== 'ready'}
+        onPress={() => router.push('/(onboarding)/permissions')}
+        accessibilityHint="moves on to the microphone and notification consent"
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: 28, gap: 16 },
-  fingerprint: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 6 },
-  form: { gap: 12 },
-  input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, minHeight: 48 },
+  wrap: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  body: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  fingerprint: {
+    borderWidth: 1,
+  },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useTheme } from '~/theme';
 import { AnimatedPressable, usePressScale } from './press';
 import { IconGlyph } from './IconGlyph';
@@ -43,20 +43,24 @@ export function VoiceButton({
   const live = state === 'recording' || state === 'locked';
 
   React.useEffect(() => {
-    const { duration, easing } = theme.motion.callPulse;
+    const pulse = theme.motion.callPulse;
     if (state === 'recording') {
       ring.value = 0;
-      ring.value = withRepeat(withTiming(1, { duration, easing }), -1, true);
-    } else if (state === 'locked') {
-      ring.value = withTiming(1, { duration: theme.motion.stateTransition.duration, easing });
+      ring.value = withRepeat(
+        withTiming(1, { duration: pulse.duration, easing: Easing.bezier(...pulse.easing) }),
+        -1,
+        true,
+      );
     } else {
-      ring.value = withTiming(0, { duration: theme.motion.stateTransition.duration, easing });
+      const target = state === 'locked' ? 1 : 0;
+      const st = theme.motion.stateTransition;
+      ring.value = withTiming(target, { duration: st.duration, easing: Easing.bezier(...st.easing) });
     }
   }, [state, ring, theme.motion]);
 
   React.useEffect(() => {
-    const { duration, easing } = theme.motion.stateTransition;
-    ringScale.value = withTiming(live ? 1.16 : 1, { duration, easing });
+    const st = theme.motion.stateTransition;
+    ringScale.value = withTiming(live ? 1.16 : 1, { duration: st.duration, easing: Easing.bezier(...st.easing) });
   }, [live, ringScale, theme.motion]);
 
   const ringStyle = useAnimatedStyle(() => ({
@@ -72,7 +76,7 @@ export function VoiceButton({
       <View style={styles.haloWrap}>
         <Animated.View
           pointerEvents="none"
-          style={[styles.halo, ringStyle]}
+          style={[styles.halo, { borderRadius: theme.radius.full }, ringStyle]}
         />
         <AnimatedPressable
           accessibilityRole="button"
@@ -97,6 +101,7 @@ export function VoiceButton({
             styles.button,
             {
               backgroundColor: state === 'idle' ? theme.colors.primary : theme.colors.surface,
+              borderRadius: theme.radius.full,
               borderWidth: live ? 1 : 0,
               borderColor: theme.colors.outlineVariant,
             },
@@ -124,28 +129,25 @@ export function VoiceButton({
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
             onCancel();
           }}
+          onPressIn={cancelScale.onPressIn}
+          onPressOut={cancelScale.onPressOut}
           style={[
-            scaleAnimated(),
             styles.cancel,
-            { borderColor: theme.colors.outlineVariant, minHeight: theme.touch.minTarget },
+            {
+              borderColor: theme.colors.outlineVariant,
+              borderRadius: theme.radius.full,
+              minHeight: theme.touch.minTarget,
+            },
+            cancelScale.animatedStyle,
           ]}
         >
           <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.onSurfaceVariant }]}>
             cancel
           </Text>
-        </AnimatedCancel>
+        </AnimatedPressable>
       ) : null}
     </View>
   );
-}
-
-/* small helpers to keep the press affordance DRY on the cancel + inline buttons */
-function scaleAnimated() {
-  return { transform: [{ scale: 1 }] } as const;
-}
-
-function AnimatedCancel(props: React.ComponentProps<typeof AnimatedPressable>) {
-  return <AnimatedPressable {...props} />;
 }
 
 const styles = StyleSheet.create({

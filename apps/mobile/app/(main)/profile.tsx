@@ -25,7 +25,6 @@ import { useResource } from '../_layout';
 import { getMe, logout } from '~/services/auth';
 import { listContacts } from '~/services/contacts';
 import { listDevices, safetyNumber } from '~/services/devices';
-import { errorMessage } from '~/services/api-client';
 import type { Contact, Device } from '@hushh/contracts';
 
 /* ------------------------------------------------------------------ *

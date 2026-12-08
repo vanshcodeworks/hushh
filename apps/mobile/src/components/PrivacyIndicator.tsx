@@ -19,15 +19,24 @@ export function PrivacyIndicator({
 }: PrivacyIndicatorProps): React.ReactElement | null {
   const theme = useTheme();
   if (!visible) return null;
-  const color = variant === 'recording' ? theme.colors.recording : theme.colors.accent;
+  const color = variant === 'recording' ? theme.colors.error : theme.colors.primary;
   return (
     <View
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      style={[styles.wrap, { backgroundColor: theme.colors.surface, borderColor: color }]}
+      style={[
+        styles.wrap,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.outlineVariant,
+          borderRadius: theme.radius.full,
+          paddingHorizontal: theme.spacing.md,
+          paddingVertical: theme.spacing.xs,
+        },
+      ]}
     >
       <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text allowFontScaling style={{ ...theme.typography.label, color: theme.colors.textPrimary }}>
+      <Text allowFontScaling style={[theme.typography['label-sm'], { color: theme.colors.onSurface }]}>
         {label}
       </Text>
     </View>
@@ -41,9 +50,6 @@ const styles = StyleSheet.create({
     gap: 8,
     alignSelf: 'flex-start',
     borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
 });

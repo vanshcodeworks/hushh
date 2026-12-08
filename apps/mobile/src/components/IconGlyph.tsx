@@ -391,5 +391,5 @@ function Glyph({ name, size, color }: { name: IconName; size: number; color: str
 
 const styles = StyleSheet.create({
   box: { position: 'relative' },
-  waveRow: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  waveRow: { ...StyleSheet.absoluteFill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
 });
