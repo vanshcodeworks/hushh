@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
   CreateMessageRequestSchema,
@@ -276,16 +276,52 @@ export function registerMessages(app: FastifyInstance, opts: { hub: RealtimeHub 
         }
       }
 
+      // Receipts/reactions ride along as grouped JSON in the SAME query, so
+      // list cost stays flat whether this page has 1 row or 50 (no N+1, no
+      // follow-up round trips). jsonb_agg over empty joins yields [null], so
+      // filter that row out below.
       const rows = await app.db
-        .select()
+        .select({
+          message: messages,
+          reactions: sql<string[]>`coalesce((select jsonb_agg(r.emoji) from ${app.schema.messageReactions} r where r.message_id = ${messages.id}), '[]'::jsonb)`,
+          receipts: sql<{ userId: string; type: string; at: string }[]>`
+            coalesce((
+              select jsonb_agg(jsonb_build_object('userId', mr.user_id, 'type', mr.type, 'at', to_char(mr.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by mr.at)
+              from ${app.schema.messageReceipts} mr
+              where mr.message_id = ${messages.id}
+            ), '[]'::jsonb)`,
+        })
         .from(messages)
         .where(and(...conditions))
         .orderBy(desc(messages.createdAt), desc(messages.id))
         .limit(query.limit + 1);
 
       const page = rows.slice(0, query.limit);
-      const nextCursor = rows.length > query.limit && page.length > 0 ? page[page.length - 1]!.id : undefined;
-      return { items: await toMessages(app, page), nextCursor };
+      const nextCursor = rows.length > query.limit && page.length > 0 ? page[page.length - 1]!.message.id : undefined;
+      return {
+        items: page.map((entry) =>
+          MessageSchema.parse({
+            id: entry.message.id,
+            kind: entry.message.kind,
+            senderId: entry.message.senderId,
+            recipientId: entry.message.recipientId,
+            roomId: entry.message.roomId,
+            replyToId: entry.message.replyToId,
+            objectId: entry.message.objectId,
+            durationMs: entry.message.durationMs,
+            waveform: entry.message.waveform,
+            createdAt: entry.message.createdAt.toISOString(),
+            expiresAt: entry.message.expiresAt ? entry.message.expiresAt.toISOString() : null,
+            playOnce: entry.message.playOnce,
+            deliveredAt: entry.message.deliveredAt ? entry.message.deliveredAt.toISOString() : null,
+            readAt: entry.message.readAt ? entry.message.readAt.toISOString() : null,
+            reactions: (entry.reactions ?? []).filter(Boolean),
+            receipts: entry.receipts ?? [],
+            pinnedAt: entry.message.pinnedAt ? entry.message.pinnedAt.toISOString() : null,
+          }),
+        ),
+        nextCursor,
+      };
     },
   );
 

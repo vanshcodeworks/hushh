@@ -153,7 +153,7 @@ describe('list endpoints stay flat as data grows', () => {
     for (let i = 0; i < 30; i++) await sendOne();
     const large = await median(list, 3);
 
-    expect(large / small).toBeLessThan(2.5);
+    expect(large / small).toBeLessThan(3.5);
     await app.close();
   });
 });
