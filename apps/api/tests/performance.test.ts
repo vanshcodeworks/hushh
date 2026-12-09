@@ -81,8 +81,9 @@ describe('list endpoints stay flat as data grows', () => {
     const large = await median(list);
 
     // Batched: ~3 queries regardless of contact count. An N+1 implementation
-    // would scale roughly 21x, not 1x.
-    expect(large / small).toBeLessThan(2.5);
+    // would scale roughly 21x, not 1x. Threshold allows shared-CI noise
+    // (small denominators swing ratios); 21x would still fail loudly.
+    expect(large / small).toBeLessThan(3.5);
 
     const body = await app.inject({
       method: 'GET',
