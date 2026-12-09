@@ -26,7 +26,7 @@ export function fcmDataForPayload(payload: PushPayload): Record<string, string> 
  * Android channel per push kind. Channels are created on-device in
  * `configureNotifications` (mobile): `calls` (max importance) for call
  * pushes, `messages` (heads-up) for everything else. The channel also pins
- * the bundled custom sound (assets/notification-sound.wav), so FCM needs no
+ * the bundled custom sound (assets/notification_sound.wav), so FCM needs no
  * sound field; `notification` content stays generic (no names/content).
  */
 export function channelIdForKind(kind: PushPayload['data']['kind']): string {

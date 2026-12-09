@@ -74,7 +74,7 @@ const config = {
       {
         icon: './assets/notification-icon.png',
         color: '#3ED9C5',
-        sounds: ['./assets/notification-sound.wav'],
+        sounds: ['./assets/notification_sound.wav'],
       },
     ],
     [
